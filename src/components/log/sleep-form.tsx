@@ -69,7 +69,7 @@ export function SleepForm({
       : defaultTimes("night", dateStr)
   );
   const [openPicker, setOpenPicker] = useState<`${string}-${DateTimePart}` | null>(null);
-  const [quality, setQuality] = useState(initialLog?.qualityRating ?? 4);
+  const [quality, setQuality] = useState<number | null>(initialLog ? initialLog.qualityRating : 4);
   const [tags, setTags] = useState<string[]>(initialLog?.tags ?? []);
   const [showDetails, setShowDetails] = useState(() =>
     Boolean(
@@ -171,7 +171,7 @@ export function SleepForm({
         <legend className="sr-only">Quality</legend>
         <div className="flex items-center justify-between gap-3">
           <span className="text-headline">Quality</span>
-          <span className="text-sub text-secondary">{QUALITY_LABELS[quality - 1]}</span>
+          <span className="text-sub text-secondary">{quality === null ? "Not rated" : QUALITY_LABELS[quality - 1]}</span>
         </div>
         <div className="mt-1 flex justify-between">
           {QUALITY_LABELS.map((label, index) => (
@@ -193,7 +193,7 @@ export function SleepForm({
                 aria-hidden="true"
                 className={cn(
                   "size-8 transition duration-200 ease-ios",
-                  index < quality ? "text-sleep" : "text-fill",
+                  index < (quality ?? 0) ? "text-sleep" : "text-fill",
                   index + 1 === quality ? "scale-110" : "scale-100"
                 )}
               />

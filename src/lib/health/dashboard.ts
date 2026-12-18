@@ -59,7 +59,7 @@ interface SleepRow {
   wakeTime: Timestamp;
   durationMinutes: number;
   isNap: boolean;
-  qualityRating: number;
+  qualityRating: number | null;
 }
 
 /**
@@ -151,6 +151,7 @@ export function buildDashboard<
     );
 
   const exerciseMinutes = sumBy(day.exercise, (row) => row.durationMinutes);
+  const ratedSleep = day.sleep.filter((row) => row.qualityRating !== null);
   const mainSleepMinutes = sumBy(
     day.sleep.filter((row) => !row.isNap),
     (row) => row.durationMinutes
@@ -248,7 +249,10 @@ export function buildDashboard<
       id: s.id,
       domain: "sleep" as const,
       title: s.isNap ? "Daytime nap" : "Night sleep",
-      subtitle: `${formatDuration(s.durationMinutes)} • Quality ${s.qualityRating}/5`,
+      subtitle:
+        s.qualityRating === null
+          ? formatDuration(s.durationMinutes)
+          : `${formatDuration(s.durationMinutes)} • Quality ${s.qualityRating}/5`,
       timestamp: toIso(s.wakeTime),
       meta: { durationMinutes: s.durationMinutes, qualityRating: s.qualityRating },
     })),
@@ -290,9 +294,9 @@ export function buildDashboard<
         totalMinutes: mainSleepMinutes + napMinutes,
         goalMinutes: prefs.sleepGoalMinutes,
         avgQuality:
-          day.sleep.length > 0
+          ratedSleep.length > 0
             ? Math.round(
-                (sumBy(day.sleep, (row) => row.qualityRating) / day.sleep.length) * 10
+                (sumBy(ratedSleep, (row) => row.qualityRating ?? 0) / ratedSleep.length) * 10
               ) / 10
             : null,
         logs: day.sleep,

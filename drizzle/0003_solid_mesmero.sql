@@ -1,0 +1,4 @@
+ALTER TABLE "sleep_logs" ALTER COLUMN "quality_rating" DROP DEFAULT;--> statement-breakpoint
+ALTER TABLE "sleep_logs" ALTER COLUMN "quality_rating" DROP NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "water_logs_external_unique_idx" ON "water_logs" USING btree ("user_id","source","external_id") WHERE "water_logs"."external_id" IS NOT NULL AND "water_logs"."deleted_at" IS NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "food_logs_external_unique_idx" ON "food_logs" USING btree ("user_id","source","external_id") WHERE "food_logs"."external_id" IS NOT NULL AND "food_logs"."deleted_at" IS NULL;

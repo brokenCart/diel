@@ -155,7 +155,7 @@ export async function GET(request: Request) {
         timestamp: s.wakeTime.toISOString(),
         title: s.isNap ? "Nap" : "Night Sleep",
         primaryValue: `${s.durationMinutes} min`,
-        secondaryValue: `Quality ${s.qualityRating}/5`,
+        secondaryValue: s.qualityRating === null ? "" : `Quality ${s.qualityRating}/5`,
         notes: s.notes ?? "",
       })),
     ].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));

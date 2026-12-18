@@ -9,8 +9,9 @@ Diel is a responsive, multi-user health tracker built with **Next.js (App Router
 - **Trends & Analytics**: 7/30/90-day charts per domain and cross-domain correlation visualizations (`/trends`).
 - **Offline-First PWA & Reminders**: IndexedDB (`dexie`) mirror and outbox queue, `/api/sync`, Serwist service worker, and Web Push reminders.
 - **AI Logging & Health Coach**: Bring your own Gemini, OpenAI, or Anthropic API key (stored encrypted), natural-language and photo meal estimation, and saved weekly reviews on `/trends`.
+- **Imports**: Apple Health, Strava account exports, Health Connect JSON, GPX, TCX, and CSV files from Settings. Files are read in the browser and never uploaded.
 
-Phases 1-4 are implemented. For the full system architecture and planned Phase 5 (Wearable imports and Strava live sync), see [docs/DESIGN.md](./docs/DESIGN.md).
+Phases 1-4 and Phase 5 file imports are implemented. Strava live sync is planned. For the full system architecture, see [docs/DESIGN.md](./docs/DESIGN.md).
 
 ---
 

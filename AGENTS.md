@@ -12,7 +12,7 @@ Authoritative guide for AI coding agents working in **Diel** (`diel`).
 - **Exercise & Workouts** (`orange-500`): Cardio/activity logging plus structured strength sets.
 - **Sleep & Recovery** (`indigo-500`): Bedtime/wake-time tracking, naps, quality ratings, tags, and sleep stages.
 
-Phases 1-4 (Core Logging, Nutrition Search & Analytics, Offline IndexedDB + Web Push, Pluggable AI Logging & Health Coach) are implemented. For the full 5-phase architecture and planned Phase 5 (Wearable Imports & Strava Sync), always consult [`docs/DESIGN.md`](./docs/DESIGN.md) before designing new features.
+Phases 1-4 (Core Logging, Nutrition Search & Analytics, Offline IndexedDB + Web Push, Pluggable AI Logging & Health Coach) and Phase 5 file imports are implemented. Strava live sync is planned. For the full 5-phase architecture, always consult [`docs/DESIGN.md`](./docs/DESIGN.md) before designing new features.
 
 ---
 
@@ -33,6 +33,8 @@ Phases 1-4 (Core Logging, Nutrition Search & Analytics, Offline IndexedDB + Web 
 - `src/lib/auth.ts`, `src/lib/auth-client.ts`, `src/lib/session.ts`: Better Auth server/client setup and session helpers.
 - `src/lib/health/`: Pure domain logic (`units.ts`, `hydration.ts`, `sleep.ts`, `streaks.ts`, `dates.ts`, `export.ts`, `analytics.ts`, `coach.ts`, `dashboard.ts`, `exercises.ts`, `exercise-guides/`, `exercise-3d.ts`, `exercise-kinematics.ts`, `log-values.ts`, `nutrition.ts`, `reminders.ts`, `sync.ts`, `workouts.ts`, `clock.ts`, `timezones.ts`) + `__tests__/`.
 - `src/lib/ai/`: Pluggable Vercel AI SDK adapter (`provider.ts`), AES-256-GCM encryption for user API keys (`crypto.ts`), meal estimation (`meal-service.ts`), and Health Coach (`coach-service.ts`).
+- `src/lib/import/`: In-browser import file parsers (Apple Health, Strava, Health Connect, GPX, TCX, CSV) + `__tests__/`. No React, `window`, or server imports.
+- `src/lib/import-service.ts`: Import jobs, duplicate and overlap checks behind `/api/imports`.
 - `src/lib/storage.ts`: Optional S3/Cloudflare R2 meal photo uploads with SigV4 signing and magic-byte image validation.
 - `src/lib/barcode-scanner.ts`: Camera barcode decoding (native `BarcodeDetector`, ZXing fallback).
 - `src/lib/validators/`: Zod schemas shared by API routes and client forms.
@@ -42,7 +44,7 @@ Phases 1-4 (Core Logging, Nutrition Search & Analytics, Offline IndexedDB + Web 
 - `src/lib/reminder-service.ts`, `src/lib/reminder-scheduler.ts`, `src/lib/push.ts`, `src/instrumentation.ts`: Reminder schedules, Web Push delivery, and the once-a-minute check.
 - `src/app/sw.ts` & `src/app/offline/page.tsx`: Service worker source (served at `/serwist/sw.js`) and offline fallback page.
 - `src/lib/dashboard-service.ts`: Unified daily aggregation, streak calculation, and timeline builder.
-- `src/app/api/`: Authenticated REST API routes (`/api/water*`, `/api/food*`, `/api/exercise*`, `/api/sleep*`, `/api/ai/*`, `/api/dashboard`, `/api/analytics`, `/api/preferences`, `/api/sync`, `/api/reminders`, `/api/push`, `/api/cron/reminders`, `/api/export`, `/api/account`, `/api/health`, `/api/auth/[...all]`).
+- `src/app/api/`: Authenticated REST API routes (`/api/water*`, `/api/food*`, `/api/exercise*`, `/api/sleep*`, `/api/ai/*`, `/api/dashboard`, `/api/analytics`, `/api/preferences`, `/api/sync`, `/api/reminders`, `/api/push`, `/api/cron/reminders`, `/api/export`, `/api/imports*`, `/api/account`, `/api/health`, `/api/auth/[...all]`).
 - `src/app/(auth)/`: Public `/login` and `/register` pages.
 - `src/app/(app)/`: Authenticated app shell and pages (`/`, `/water`, `/food`, `/exercise`, `/sleep`, `/trends`, `/settings`).
 - `src/components/`: UI primitives (`ui/`, including `ui/motion.tsx` for transitions and disclosures), layout (`layout/`), theme provider (`providers/`), and domain client views.
@@ -58,12 +60,12 @@ Phases 1-4 (Core Logging, Nutrition Search & Analytics, Offline IndexedDB + Web 
    - Better Auth's `user.id` is `text`. Every domain table's `userId` foreign key MUST be `text("user_id").notNull().references(() => user.id, { onDelete: "cascade" })`.
    - Domain table primary keys use client-generatable `uuid("id").primaryKey().defaultRandom()`.
    - Never hard-delete domain logs (`water_logs`, `water_presets`, `food_logs`, `favorite_meals`, `exercise_library`, `workout_templates`, `workout_template_exercises`, `exercise_logs`, `workout_sets`, `sleep_logs`). Always set `deletedAt = new Date()` and `updatedAt = new Date()`, and always filter queries with `isNull(table.deletedAt)`.
-   - Preserve `source` and `externalId` columns for idempotent wearable imports.
+   - Preserve `source` and `externalId` columns for idempotent imports. Editing an imported entry must not change them. Deleted imported entries stay deleted when the file is imported again.
 3. **Authentication & Tenant Isolation**:
    - Every `/api/*` route (except `/api/health`, `/api/auth/[...all]`, and `/api/cron/reminders`, which checks `CRON_SECRET`) MUST call `requireApiSession()` from `src/lib/session.ts`.
    - Every database query, update, and soft-delete MUST filter by `eq(table.userId, session.user.id)`.
    - Authenticated pages under `src/app/(app)/` rely on `requirePageSession()` in `src/app/(app)/layout.tsx`.
-   - Entry and secondary writes in the UI go through `useDay()` (`createLog`, `updateLog`, `deleteLog`, `savePreferences`, `savePreset`, `deletePreset`, `deleteFavorite`, `saveTemplate`, `deleteTemplate`), which save on the device and queue the change. Do not call `/api/water`, `/api/food`, `/api/exercise`, `/api/sleep`, or `/api/preferences` directly.
+   - Entry and secondary writes in the UI go through `useDay()` (`createLog`, `updateLog`, `deleteLog`, `savePreferences`, `savePreset`, `deletePreset`, `deleteFavorite`, `saveTemplate`, `deleteTemplate`), which save on the device and queue the change. Do not call `/api/water`, `/api/food`, `/api/exercise`, `/api/sleep`, or `/api/preferences` directly. File imports are the one exception: they call `/api/imports*` and then `refresh()`.
    - `updatedAt` is server time and drives delta pulls. `editedAt` decides conflicts. Every write to a synced table must set `updatedAt`, and changes to child rows (sets, template exercises) must also update the parent's `updatedAt`.
    - Compute stored columns in `src/lib/health/log-values.ts` and day totals in `src/lib/health/dashboard.ts`, so the server and the offline copy agree.
 4. **Build-Safe Lazy Database & Auth Initialization**:
@@ -78,7 +80,7 @@ Phases 1-4 (Core Logging, Nutrition Search & Analytics, Offline IndexedDB + Web 
    - AI is bring your own key. Never add a server-wide provider key or fallback. Read keys only through `src/lib/ai/provider.ts`, and return preferences only through `toPublicPreferences`, which strips `encryptedAiApiKey`.
    - A saved key belongs to one provider. Changing `aiProvider` must clear it.
    - Hydration: use `computeEffectiveMl` and `computeDynamicWaterGoal` from `src/lib/health/hydration.ts`.
-   - Sleep: attribute sessions to the wake-up local date (`sleepDate`) via `getSleepAttributionDate`, and distinguish naps (`isNap: true`).
+   - Sleep: attribute sessions to the wake-up local date (`sleepDate`) via `getSleepAttributionDate`, and distinguish naps (`isNap: true`). `qualityRating` is null when not rated: leave those nights out of averages.
    - CSV Export: always use `toCsv` / `sanitizeCsvCell` from `src/lib/health/export.ts` to prevent CSV formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`).
 8. **UI Design Language**:
    - Keep the Apple Health / Oura aesthetic: crisp cards, `Rings` (`src/components/ui/rings.tsx`) visualizations, light/dark parity, and consistent domain color accents (`sky-500` Water, `emerald-500` Food, `orange-500` Exercise, `indigo-500` Sleep).

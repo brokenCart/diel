@@ -20,7 +20,7 @@ Fast 1-tap logging across all four connected health pillars in one calm, no-fluf
 
 ## Operating Context
 
-Responsive web application and installable PWA used across mobile and desktop browsers (`/`, `/water`, `/food`, `/exercise`, `/sleep`, `/trends`, `/settings`, `/offline`, `/login`, `/register`). Designed for daily check-ins, quick logging on the go, nutrition search and analytics, AI meal estimation and Health Coach reviews, IndexedDB offline sync with Web Push reminders, CSV/JSON data export, and planned expansion (wearable/Strava imports).
+Responsive web application and installable PWA used across mobile and desktop browsers (`/`, `/water`, `/food`, `/exercise`, `/sleep`, `/trends`, `/settings`, `/offline`, `/login`, `/register`). Designed for daily check-ins, quick logging on the go, nutrition search and analytics, AI meal estimation and Health Coach reviews, IndexedDB offline sync with Web Push reminders, CSV/JSON data export, file imports (Apple Health, Strava, Health Connect, GPX, TCX, CSV), and planned Strava live sync.
 
 ## Capabilities and Constraints
 
@@ -28,7 +28,7 @@ Responsive web application and installable PWA used across mobile and desktop br
 - Preserve fast 1-tap logging (quick presets, favorite meals) alongside structured tracking (macros, strength sets, sleep stages).
 - Store all measurements in canonical metric units (`ml`, `kg`, `meters`, `grams`, `kcal`, `minutes`) with `metric` and `imperial` display/export conversion.
 - Support Light, Dark, and System themes across all pages.
-- Preserve sync-ready schema conventions (client-generatable UUIDs, soft-delete tombstones, `source` and `externalId` columns) supporting live offline-first IndexedDB sync and the planned wearable/Strava roadmap.
+- Preserve sync-ready schema conventions (client-generatable UUIDs, soft-delete tombstones, `source` and `externalId` columns) supporting live offline-first IndexedDB sync, file imports, and planned Strava live sync.
 - Run AI features only on the user's own Gemini, OpenAI, or Anthropic key. All other features work without one.
 - Enforce per-user tenant isolation and CSV formula-injection sanitization.
 

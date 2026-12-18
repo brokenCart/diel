@@ -19,6 +19,7 @@ import {
 import { createSleepLogSchema } from "@/lib/validators/sleep";
 import { PREFERENCES_SYNC_ID, syncMutationSchema } from "@/lib/validators/sync";
 import { createWaterLogSchema } from "@/lib/validators/water";
+import { importBatchSchema, MAX_IMPORT_BATCH } from "@/lib/validators/import";
 
 describe("Zod domain validators", () => {
   it("validates water log payloads", () => {
@@ -294,5 +295,17 @@ describe("Zod domain validators", () => {
     expect(
       createFoodLogSchema.safeParse({ name: "Rice bowl", photoUrl: "javascript:alert(1)" }).success
     ).toBe(false);
+  });
+
+  it("accepts unrated sleep and limits import batches", () => {
+    const night = { bedtime: "2026-12-10T17:00:00.000Z", wakeTime: "2026-12-11T01:00:00.000Z" };
+    expect(createSleepLogSchema.parse(night).qualityRating).toBeNull();
+    expect(createSleepLogSchema.safeParse({ ...night, qualityRating: 6 }).success).toBe(false);
+
+    const record = { domain: "water", externalId: "water:1", data: {} };
+    const batch = (count: number) => ({ records: Array.from({ length: count }, () => record) });
+    expect(importBatchSchema.safeParse(batch(MAX_IMPORT_BATCH)).success).toBe(true);
+    expect(importBatchSchema.safeParse(batch(MAX_IMPORT_BATCH + 1)).success).toBe(false);
+    expect(importBatchSchema.safeParse(batch(0)).success).toBe(false);
   });
 });

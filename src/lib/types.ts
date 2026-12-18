@@ -17,6 +17,7 @@ import type { PersonalRecordSummary } from "@/lib/health/workouts";
 import type { ReminderSlot } from "@/lib/health/reminders";
 import type { UnitSystem } from "@/lib/health/units";
 import type { AiInsightType, AiProvider } from "@/lib/validators/ai";
+import type { ImportSource } from "@/lib/validators/import";
 
 export type {
   AiInsightType,
@@ -176,7 +177,7 @@ export interface SleepLogDto {
   sleepDate: string;
   durationMinutes: number;
   isNap: boolean;
-  qualityRating: number;
+  qualityRating: number | null;
   latencyMinutes: number | null;
   wakeUpsCount: number | null;
   deepMinutes: number | null;
@@ -299,6 +300,18 @@ export interface AnalyticsResponseDto {
     };
   };
   correlations: CorrelationInsight[];
+}
+
+export interface ImportJobDto {
+  id: string;
+  source: ImportSource;
+  /** `interrupted`: the page closed before the import finished. */
+  status: "processing" | "completed" | "failed" | "interrupted";
+  totalRecords: number;
+  importedRecords: number;
+  skippedRecords: number;
+  errorMessage: string | null;
+  createdAt: string;
 }
 
 export interface AiSettingsDto {

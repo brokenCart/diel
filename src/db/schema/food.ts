@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   index,
@@ -7,6 +8,7 @@ import {
   real,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import type { NutritionItemDto } from "@/lib/health/nutrition";
@@ -50,6 +52,9 @@ export const foodLogs = pgTable(
   (table) => [
     index("food_logs_user_logged_idx").on(table.userId, table.loggedAt),
     index("food_logs_user_updated_idx").on(table.userId, table.updatedAt),
+    uniqueIndex("food_logs_external_unique_idx")
+      .on(table.userId, table.source, table.externalId)
+      .where(sql`${table.externalId} IS NOT NULL AND ${table.deletedAt} IS NULL`),
   ]
 );
 

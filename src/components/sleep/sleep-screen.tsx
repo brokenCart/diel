@@ -101,7 +101,9 @@ function SessionDetail({ log }: { log: SleepLogDto }) {
   ].filter(Boolean);
   return (
     <div className="mt-2 space-y-2">
-      <Stars rating={log.qualityRating} className="text-sleep" />
+      {log.qualityRating === null ? null : (
+        <Stars rating={log.qualityRating} className="text-sleep" />
+      )}
       {facts.length > 0 ? (
         <p className="text-foot text-secondary">{facts.join(" · ")}</p>
       ) : null}

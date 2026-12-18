@@ -249,6 +249,13 @@ describe("analytics helpers", () => {
           isNap: true,
           qualityRating: 3,
         },
+        // Imported nights are unrated and must not move the average.
+        {
+          sleepDate: "2026-12-17",
+          durationMinutes: 480,
+          isNap: false,
+          qualityRating: null,
+        },
       ],
     });
 

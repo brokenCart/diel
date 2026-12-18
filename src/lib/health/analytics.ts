@@ -367,7 +367,7 @@ export interface BuildAnalyticsInput {
     sleepDate: string;
     durationMinutes: number;
     isNap: boolean;
-    qualityRating: number;
+    qualityRating: number | null;
   }[];
 }
 
@@ -459,8 +459,10 @@ export function buildAnalytics(input: BuildAnalyticsInput): AnalyticsResponseDto
     } else {
       current.mainSleepMinutes += row.durationMinutes;
     }
-    current.qualitySum += row.qualityRating;
-    current.qualityCount += 1;
+    if (row.qualityRating !== null) {
+      current.qualitySum += row.qualityRating;
+      current.qualityCount += 1;
+    }
     sleepByDay.set(row.sleepDate, current);
   }
 

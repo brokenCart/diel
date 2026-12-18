@@ -1,4 +1,14 @@
-import { index, integer, pgTable, real, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import {
+  index,
+  integer,
+  pgTable,
+  real,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { user } from "./auth";
 
 export const waterLogs = pgTable(
@@ -28,6 +38,9 @@ export const waterLogs = pgTable(
   (table) => [
     index("water_logs_user_logged_idx").on(table.userId, table.loggedAt),
     index("water_logs_user_updated_idx").on(table.userId, table.updatedAt),
+    uniqueIndex("water_logs_external_unique_idx")
+      .on(table.userId, table.source, table.externalId)
+      .where(sql`${table.externalId} IS NOT NULL AND ${table.deletedAt} IS NULL`),
   ]
 );
 

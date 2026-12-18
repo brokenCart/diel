@@ -222,7 +222,7 @@ export function FoodForm({
       barcode: selectedBase?.barcode ?? initialLog?.barcode ?? null,
       aiEstimated: aiMeta.aiEstimated,
       photoUrl: aiMeta.photoUrl,
-      source: aiMeta.source,
+      source: aiMeta.source === "ai" ? ("ai" as const) : undefined,
       notes: notes.trim() || null,
     };
 

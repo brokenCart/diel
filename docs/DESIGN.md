@@ -14,7 +14,7 @@
 - **Validation**: Zod (shared client/server schemas)
 - **PWA & Offline Sync**: Serwist Service Worker + IndexedDB (`dexie`) mirror & outbox + Background Sync + Web Push
 - **AI Adapter**: Pluggable Vercel AI SDK adapter (Google Gemini default, OpenAI/Anthropic swappable), bring your own key only, stored with AES-256-GCM
-- **Wearables (Phase 5)**: File parsers (Apple Health `export.xml`, Google Health Connect JSON, Strava GPX/TCX, CSV) + Strava OAuth2 live sync
+- **Imports (Phase 5)**: In-browser file parsers (Apple Health, Strava account export, Health Connect JSON, GPX, TCX, CSV). Strava OAuth2 live sync is planned
 
 ### 1.2 System Architecture
 
@@ -23,6 +23,7 @@ flowchart TB
   subgraph Client["Browser / Installable PWA"]
     UI["Next.js App Router UI (React + Tailwind)"]
     IDB["IndexedDB Store + Mutation Queue"]
+    Parsers["Import File Parsers"]
     SW["Service Worker + Web Push Handler"]
     UI <--> IDB
     IDB <--> SW
@@ -33,14 +34,15 @@ flowchart TB
     API["Domain API Routes (/api/water, food, exercise, sleep, dashboard, analytics, preferences, reminders, push, export, account)"]
     SyncAPI["Delta Sync Endpoint (/api/sync)"]
     AI["Pluggable AI Adapter (/api/ai/*)"]
-    Import["Wearable Parsers & Strava OAuth (Phase 5)"]
+    Import["Import Endpoint (/api/imports)"]
+    StravaSync["Strava OAuth & Webhook (planned)"]
   end
 
   subgraph Storage["Data & External Services"]
     PG[("PostgreSQL (Drizzle ORM)")]
     Nutrition["Open Food Facts / USDA API"]
     LLM["Gemini / OpenAI / Anthropic"]
-    Strava["Strava API (Phase 5)"]
+    Strava["Strava API (planned)"]
     Obj["Optional S3 / Cloudflare R2 (Meal Photos)"]
   end
 
@@ -55,8 +57,11 @@ flowchart TB
   AI <--> PG
   AI <--> LLM
   AI <--> Obj
-  Import <--> Strava
+  UI --> Parsers
+  Parsers --> Import
   Import <--> PG
+  StravaSync <--> Strava
+  StravaSync <--> PG
 ```
 
 ---
@@ -69,7 +74,7 @@ Every domain table supports offline-first sync and future wearable deduplication
 - **User Ownership**: `userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" })` (matching Better Auth's `text` `user.id`).
 - **Timestamps**: `createdAt`, `updatedAt` (`timestamp with time zone`, default `now()`).
 - **Soft-Delete Tombstone**: `deletedAt: timestamp("deleted_at", { withTimezone: true })` (`NULL` = active; non-null = tombstone for delta sync).
-- **Origin & Deduplication**: `source` (`'manual' | 'ai' | 'apple_health' | 'health_connect' | 'strava' | 'csv'`) and `externalId` (optional external identifier for idempotent imports).
+- **Origin & Deduplication**: `source` (`'manual' | 'ai' | 'apple_health' | 'health_connect' | 'strava' | 'gpx' | 'tcx' | 'csv'`) and `externalId` (optional external identifier for idempotent imports).
 
 - **Edit Time**: the four log tables also have `editedAt`, the time of the last edit by the editing device's clock. It decides sync conflicts. `updatedAt` is always server time and drives delta pulls.
 
@@ -87,10 +92,11 @@ Every domain table supports offline-first sync and future wearable deduplication
 | **Exercise** | `exercise_logs` | Quick activities & structured workouts (`category`, `activity_type`, `duration_minutes`, `intensity`, `calories_burned`, `distance_meters`) |
 | **Exercise** | `workout_sets` | Strength sets linked to `exercise_logs` (`exercise_name`, `set_number`, `reps`, `weight_kg`, `rpe`, `is_warmup`, `is_pr`) |
 | **Exercise** | `exercise_library`, `workout_templates`, `workout_template_exercises` | Exercise catalog & reusable workout templates |
-| **Sleep** | `sleep_logs` | Night sleep & naps (`bedtime`, `wake_time`, `sleep_date`, `duration_minutes`, `is_nap`, `quality_rating`, sleep stages, `tags`) |
+| **Sleep** | `sleep_logs` | Night sleep & naps (`bedtime`, `wake_time`, `sleep_date`, `duration_minutes`, `is_nap`, `quality_rating` (null when not rated), sleep stages, `tags`) |
 | **PWA & Push** | `push_subscriptions`, `reminder_schedules` | Web Push keys & configurable reminder rules |
 | **AI Coach** | `ai_insights` | Weekly summaries, anomaly alerts, habit recommendations |
-| **Wearables (Phase 5, planned)** | `wearable_connections`, `import_jobs` | Strava OAuth tokens & file import job tracking (schema defined, runtime planned) |
+| **Imports** | `import_jobs` | One row per file import: source, status, and added/skipped counts |
+| **Wearables (planned)** | `wearable_connections` | Strava OAuth tokens (schema defined, runtime planned) |
 
 ---
 
@@ -166,6 +172,15 @@ AI features run only on a key the user adds in Settings. The server has no provi
 - An occurrence is claimed in the database before it is sent, so overlapping checks never send it twice. Reminders more than 15 minutes late are skipped, as are meals and workouts already logged and water once the goal is met.
 - Push endpoints are limited to known push service hosts, because the server sends requests to them.
 
+### 4.6 File Imports
+- **Parsing runs in the browser** (`src/lib/import/`). Files are read as a stream, so a multi-gigabyte Apple Health export does not need to fit in memory. The file is never uploaded, only the entries the user chooses to import.
+- **Formats**: Apple Health (`export.zip` or `export.xml`), Strava account export (`.zip` or `activities.csv`), Health Connect records as JSON, GPX, TCX, and Diel's own CSV template. The format is detected from the content, not the file name. FIT files and Health Connect's own backup (a SQLite database) are not supported.
+- **API**: `POST /api/imports` opens a job, `POST /api/imports/[id]/records` adds up to 250 entries, `PATCH /api/imports/[id]` closes it, and `GET /api/imports` lists recent ones. Importing needs a connection. The device pulls the new entries through `/api/sync` afterwards.
+- **No duplicates**: entries are unique on `(user_id, source, external_id)`, so a file can be imported again. Deleted entries still count, so they do not come back.
+- **Overlaps**: a workout or night is skipped when it shares at least half of the shorter one's time with an entry already logged, whatever its source.
+- **Sleep**: stages from one source are joined into one session per night. When several devices cover the same night, one is kept. Devices do not rate sleep, so `quality_rating` stays null and is left out of quality averages.
+- **Strava ids**: `activities.csv` rows use `activity:<id>` with the source `strava`. Live sync must use the same ids.
+
 ---
 
 ## 5. Five-Phase Implementation Roadmap
@@ -196,7 +211,7 @@ AI features run only on a key the user adds in Settings. The server has no provi
 - Natural-language meal parser (`"2 scrambled eggs, sourdough toast, and black coffee"`) and meal photo estimation (`/api/ai/meal`), with optional S3/R2 meal photo storage (`src/lib/storage.ts`).
 - AI Health Coach generating weekly summaries, anomaly detection, and habit recommendations stored in `ai_insights` (`/api/ai/insights`, rendered on `/trends`).
 
-### Phase 5: Wearable Imports & Strava Live Sync (Planned)
-- Streaming/chunked parsers for Apple Health (`export.xml`), Google Health Connect (JSON), Strava (`GPX`/`TCX`), and generic CSV.
-- Idempotent ingestion keyed on `(user_id, source, external_id)` with `import_jobs` progress tracking.
-- Strava OAuth2 connection (`wearable_connections`) + webhook receiver for automatic workout syncing.
+### Phase 5: Wearable Imports & Strava Live Sync (In Progress)
+- Done: file imports from Settings for Apple Health, Strava account exports, Health Connect JSON, GPX, TCX, and CSV (section 4.6).
+- Done: idempotent ingestion keyed on `(user_id, source, external_id)` with `import_jobs` progress tracking.
+- Planned: Strava OAuth2 connection (`wearable_connections`) + webhook receiver for automatic workout syncing.

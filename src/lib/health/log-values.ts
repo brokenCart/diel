@@ -39,7 +39,8 @@ export function foodValues(data: LogInput<"food">, editedAt: Date) {
     barcode: data.barcode ?? null,
     aiEstimated: data.aiEstimated ?? false,
     photoUrl: data.photoUrl ?? null,
-    source: data.source ?? (data.aiEstimated ? "ai" : "manual"),
+    // Left out otherwise, so editing an imported meal keeps the source it came from.
+    ...(data.source === "ai" || data.aiEstimated ? { source: "ai" } : {}),
     notes: data.notes ?? null,
   };
 }

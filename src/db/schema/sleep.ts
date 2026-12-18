@@ -24,7 +24,8 @@ export const sleepLogs = pgTable(
     sleepDate: date("sleep_date", { mode: "string" }).notNull(),
     durationMinutes: integer("duration_minutes").notNull(),
     isNap: boolean("is_nap").notNull().default(false),
-    qualityRating: integer("quality_rating").notNull().default(3),
+    /** Null when nobody rated it, as with imported nights. */
+    qualityRating: integer("quality_rating"),
     latencyMinutes: integer("latency_minutes"),
     wakeUpsCount: integer("wake_ups_count"),
     deepMinutes: integer("deep_minutes"),

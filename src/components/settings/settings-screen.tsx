@@ -25,6 +25,7 @@ import { FlowItem, PageTransition } from "@/components/ui/motion";
 import { Sheet } from "@/components/ui/sheet";
 import { ThemeControl } from "@/components/ui/theme-control";
 import { AiSettings } from "./ai-settings";
+import { ImportRow, ImportSheet } from "./import-data";
 import { Reminders } from "./reminders";
 import { TimezoneRow } from "./timezone-row";
 
@@ -490,6 +491,7 @@ export function SettingsScreen() {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [hasPassword, setHasPassword] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   // Entries that signing out would lose. Kept while the sheet closes.
@@ -609,6 +611,7 @@ export function SettingsScreen() {
             <FlowItem index={4}>
               <Group title="Your data" headingLevel="h2" className="bg-surface">
                 <SyncRow />
+                <ImportRow onClick={() => setImporting(true)} />
                 <ExportRow format="csv" />
                 <ExportRow format="json" />
               </Group>
@@ -683,6 +686,8 @@ export function SettingsScreen() {
             </div>
           </div>
         </Sheet>
+
+        <ImportSheet open={importing} onClose={() => setImporting(false)} />
 
         <Sheet
           open={editingProfile}
