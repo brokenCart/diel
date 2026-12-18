@@ -10,6 +10,12 @@ import {
   nutritionSearchQuerySchema,
 } from "@/lib/validators/food";
 import { updatePreferencesSchema } from "@/lib/validators/preferences";
+import {
+  aiCoachOutputSchema,
+  aiMealEstimateOutputSchema,
+  estimateMealRequestSchema,
+  updateAiSettingsSchema,
+} from "@/lib/validators/ai";
 import { createSleepLogSchema } from "@/lib/validators/sleep";
 import { PREFERENCES_SYNC_ID, syncMutationSchema } from "@/lib/validators/sync";
 import { createWaterLogSchema } from "@/lib/validators/water";
@@ -222,6 +228,71 @@ describe("Zod domain validators", () => {
         editedAt: nowIso,
         data: { waterGoalMl: 3000 },
       }).success
+    ).toBe(false);
+  });
+
+  it("validates Phase 4 AI settings, meal estimation, coach output, and food AI fields", () => {
+    expect(updateAiSettingsSchema.safeParse({}).success).toBe(false);
+    expect(updateAiSettingsSchema.safeParse({ aiProvider: "openai" }).success).toBe(true);
+    expect(updateAiSettingsSchema.safeParse({ apiKey: null }).success).toBe(true);
+    expect(updateAiSettingsSchema.safeParse({ apiKey: "short" }).success).toBe(false);
+
+    expect(estimateMealRequestSchema.safeParse({}).success).toBe(false);
+    expect(
+      estimateMealRequestSchema.safeParse({ text: "2 eggs and toast" }).success
+    ).toBe(true);
+    expect(
+      estimateMealRequestSchema.safeParse({
+        imageDataUrl: "data:image/jpeg;base64,/9j/4A==",
+      }).success
+    ).toBe(true);
+
+    expect(
+      aiMealEstimateOutputSchema.safeParse({
+        mealType: "breakfast",
+        items: [
+          {
+            name: "Scrambled eggs",
+            calories: 180,
+            proteinG: 12,
+            carbsG: 2,
+            fatG: 14,
+            fiberG: 0,
+            servingSize: 2,
+            servingUnit: "eggs",
+            servings: 1,
+            confidence: "high",
+            notes: null,
+          },
+        ],
+      }).success
+    ).toBe(true);
+
+    expect(
+      aiCoachOutputSchema.safeParse({
+        insights: [
+          {
+            insightType: "weekly_summary",
+            title: "Water hit goal 5 days",
+            summary: "Hydration averaged 2,420 ml over the last 7 days.",
+            highlights: ["Water goal met on 5 of 7 days"],
+          },
+        ],
+      }).success
+    ).toBe(true);
+
+    expect(
+      createFoodLogSchema.safeParse({
+        mealType: "lunch",
+        name: "Rice bowl",
+        calories: 520,
+        aiEstimated: true,
+        source: "ai",
+        photoUrl: "https://cdn.example.com/meals/u1/pic.jpg",
+      }).success
+    ).toBe(true);
+    expect(
+      createFoodLogSchema.safeParse({ name: "Rice bowl", photoUrl: "javascript:alert(1)" }).success
     ).toBe(false);
   });
 });

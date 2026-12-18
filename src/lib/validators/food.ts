@@ -21,6 +21,9 @@ export const createFoodLogSchema = z.object({
   loggedAt: z.string().datetime().optional(),
   fdcId: z.string().trim().max(40).optional().nullable(),
   barcode: z.string().trim().max(40).optional().nullable(),
+  aiEstimated: z.boolean().optional(),
+  photoUrl: z.string().url().regex(/^https?:\/\//i).max(2048).optional().nullable(),
+  source: z.enum(["manual", "ai"]).optional(),
   notes: z.string().max(500).optional().nullable(),
   saveAsFavorite: z.boolean().optional(),
 });

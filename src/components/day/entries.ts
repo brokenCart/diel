@@ -70,11 +70,16 @@ export function foodEntry(log: FoodLogDto, withMeal: boolean): Entry {
     icon: MEAL_ICONS[log.mealType],
     title: log.name,
     subtitle: withMeal
-      ? join([formatTime(log.loggedAt), capitalize(log.mealType)])
+      ? join([
+          formatTime(log.loggedAt),
+          capitalize(log.mealType),
+          log.aiEstimated && "AI estimate",
+        ])
       : join([
           `${log.proteinG}g protein`,
           `${log.carbsG}g carbs`,
           `${log.fatG}g fat`,
+          log.aiEstimated && "AI estimate",
           log.notes,
         ]),
     value: formatNumber(log.calories),

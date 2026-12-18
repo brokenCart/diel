@@ -3,7 +3,11 @@
 import { useState } from "react";
 import { toLocalDateTimeInput } from "@/lib/health/dates";
 import { scaleNutrition } from "@/lib/health/nutrition";
-import type { FoodLogDto, NutritionItemDto } from "@/lib/types";
+import type {
+  AiMealEstimateItemDto,
+  FoodLogDto,
+  NutritionItemDto,
+} from "@/lib/types";
 import { MEAL_TYPES, type MealType } from "@/lib/validators/food";
 import { useDay } from "@/components/day/day-provider";
 import {
@@ -16,6 +20,7 @@ import {
 } from "@/components/ui/form";
 import { cn } from "@/lib/utils";
 import { Collapsible, ViewSwap } from "@/components/ui/motion";
+import { AiMealLog, EMPTY_AI_MEAL_DRAFT, type AiMealDraft } from "./ai-meal-log";
 import { DateTimeRow, type DateTimePart } from "./date-time-row";
 import { NutritionSearch } from "./nutrition-search";
 import { SheetForm } from "./sheet-form";
@@ -28,7 +33,10 @@ const MEAL_OPTIONS = MEAL_TYPES.map((value) => ({
 const TAB_OPTIONS = [
   { value: "manual", label: "Manual" },
   { value: "search", label: "Search" },
+  { value: "ai", label: "AI" },
 ] as const;
+
+type FoodTab = (typeof TAB_OPTIONS)[number]["value"];
 
 const SERVING_PRESETS = [0.5, 1, 1.5, 2] as const;
 
@@ -58,17 +66,33 @@ export function FoodForm({
 }: {
   onDone: () => void;
   meal?: MealType;
-  initialTab?: "manual" | "search";
+  initialTab?: FoodTab;
   initialLog?: FoodLogDto;
 }) {
   const { createLog, updateLog, logTimestamp, todayStr } = useDay();
-  const [tab, setTab] = useState<"manual" | "search">(initialLog ? "manual" : initialTab);
+  const [tab, setTab] = useState<FoodTab>(initialLog ? "manual" : initialTab);
   const [selectedBase, setSelectedBase] = useState<NutritionItemDto | null>(null);
   const [lastBase, setLastBase] = useState<NutritionItemDto | null>(null);
   if (selectedBase && selectedBase !== lastBase) setLastBase(selectedBase);
   const [servings, setServings] = useState(() =>
     initialLog ? String(initialLog.servings) : "1"
   );
+  const [aiDraft, setAiDraft] = useState<AiMealDraft>(EMPTY_AI_MEAL_DRAFT);
+  /** Estimated item now open in the manual tab. */
+  const [aiEditIndex, setAiEditIndex] = useState<number | null>(null);
+  const [aiMeta, setAiMeta] = useState<{
+    aiEstimated: boolean;
+    photoUrl: string | null;
+    source: "manual" | "ai";
+    servingSize: number | null;
+    servingUnit: string | null;
+  }>(() => ({
+    aiEstimated: Boolean(initialLog?.aiEstimated),
+    photoUrl: initialLog?.photoUrl ?? null,
+    source: initialLog?.source === "ai" ? "ai" : "manual",
+    servingSize: initialLog?.servingSize ?? null,
+    servingUnit: initialLog?.servingUnit ?? null,
+  }));
 
   const [name, setName] = useState(initialLog?.name ?? "");
   const [mealType, setMealType] = useState<MealType>(
@@ -111,17 +135,72 @@ export function FoodForm({
       ? `${item.name} (${item.brand})`.slice(0, 120)
       : item.name.slice(0, 120);
     setSelectedBase(item);
+    setAiEditIndex(null);
+    setAiMeta({
+      aiEstimated: false,
+      photoUrl: null,
+      source: "manual",
+      servingSize: item.servingSize,
+      servingUnit: item.servingUnit,
+    });
     setName(label);
     applyServingCount(item, "1");
+    setTab("manual");
+  }
+
+  function handleEditAiItem(
+    index: number,
+    item: AiMealEstimateItemDto,
+    meta: { mealType: MealType | null; photoUrl: string | null }
+  ) {
+    setSelectedBase(null);
+    setAiEditIndex(index);
+    if (meta.mealType) setMealType(meta.mealType);
+    setName(item.name);
+    setCalories(String(item.calories));
+    setMacros({
+      proteinG: item.proteinG > 0 ? String(item.proteinG) : "",
+      carbsG: item.carbsG > 0 ? String(item.carbsG) : "",
+      fatG: item.fatG > 0 ? String(item.fatG) : "",
+    });
+    setFiberG(item.fiberG > 0 ? String(item.fiberG) : "");
+    setServings(String(item.servings));
+    setNotes(item.notes ?? "");
+    setAiMeta({
+      aiEstimated: true,
+      photoUrl: meta.photoUrl,
+      source: "ai",
+      servingSize: item.servingSize,
+      servingUnit: item.servingUnit,
+    });
     setTab("manual");
   }
 
   function clearSelectedFood() {
     setSelectedBase(null);
     setServings("1");
+    setAiMeta((prev) => ({ ...prev, servingSize: null, servingUnit: null }));
   }
 
-  async function submit() {
+  /** Drops the saved item from the estimate. Returns true when others are still selected. */
+  function finishAiItem(): boolean {
+    const { result, selected } = aiDraft;
+    if (aiEditIndex === null || !result) return false;
+    const keep = (_: unknown, i: number) => i !== aiEditIndex;
+    const nextSelected = selected.filter(keep);
+    if (!nextSelected.some(Boolean)) return false;
+    setAiDraft({
+      ...aiDraft,
+      result: { ...result, items: result.items.filter(keep) },
+      selected: nextSelected,
+    });
+    setAiEditIndex(null);
+    setSaveAsFavorite(false);
+    setTab("ai");
+    return true;
+  }
+
+  async function submit(): Promise<void | "stay"> {
     const parsedServings = Number(servings);
     const safeServings =
       Number.isFinite(parsedServings) && parsedServings > 0
@@ -136,15 +215,14 @@ export function FoodForm({
       carbsG: toGrams(macros.carbsG),
       fatG: toGrams(macros.fatG),
       fiberG: toGrams(fiberG),
-      servingSize: selectedBase
-        ? selectedBase.servingSize
-        : (initialLog?.servingSize ?? null),
-      servingUnit: selectedBase
-        ? selectedBase.servingUnit
-        : (initialLog?.servingUnit ?? null),
+      servingSize: selectedBase ? selectedBase.servingSize : aiMeta.servingSize,
+      servingUnit: selectedBase ? selectedBase.servingUnit : aiMeta.servingUnit,
       servings: safeServings,
       fdcId: selectedBase?.fdcId ?? initialLog?.fdcId ?? null,
       barcode: selectedBase?.barcode ?? initialLog?.barcode ?? null,
+      aiEstimated: aiMeta.aiEstimated,
+      photoUrl: aiMeta.photoUrl,
+      source: aiMeta.source,
       notes: notes.trim() || null,
     };
 
@@ -170,6 +248,7 @@ export function FoodForm({
         },
         `${name.trim()} logged`
       );
+      if (finishAiItem()) return "stay";
     }
     onDone();
   }
@@ -178,7 +257,7 @@ export function FoodForm({
     <SheetForm
       submitLabel={initialLog ? "Save changes" : "Log meal"}
       onSubmit={submit}
-      hideSubmit={!initialLog && tab === "search"}
+      hideSubmit={!initialLog && tab !== "manual"}
       topSlot={
         initialLog ? undefined : (
           <Segmented
@@ -192,11 +271,19 @@ export function FoodForm({
     >
       <ViewSwap
         swapKey={tab}
-        direction={tab === "search" ? "forward" : "back"}
+        direction={tab === "manual" ? "back" : "forward"}
         className="space-y-6"
       >
         {tab === "search" ? (
           <NutritionSearch onSelect={handleSelectFood} />
+        ) : tab === "ai" ? (
+          <AiMealLog
+            mealType={mealType}
+            draft={aiDraft}
+            onDraftChange={(patch) => setAiDraft((prev) => ({ ...prev, ...patch }))}
+            onEditItem={handleEditAiItem}
+            onDone={onDone}
+          />
         ) : (
           <>
             <Collapsible open={Boolean(selectedBase)}>
@@ -251,6 +338,17 @@ export function FoodForm({
                 </div>
               ) : null}
             </Collapsible>
+
+            {aiMeta.photoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={aiMeta.photoUrl}
+                alt="Meal photo"
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                className="max-h-48 w-full rounded-2xl bg-group object-cover"
+              />
+            ) : null}
 
             <div className="pt-2">
               <HeroNumberInput

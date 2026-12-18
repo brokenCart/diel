@@ -24,6 +24,7 @@ import { CaretRight } from "@/components/ui/icons";
 import { FlowItem, PageTransition } from "@/components/ui/motion";
 import { Sheet } from "@/components/ui/sheet";
 import { ThemeControl } from "@/components/ui/theme-control";
+import { AiSettings } from "./ai-settings";
 import { Reminders } from "./reminders";
 import { TimezoneRow } from "./timezone-row";
 
@@ -595,6 +596,7 @@ export function SettingsScreen() {
               <FlowItem index={3} className="space-y-6">
                 <HydrationPreferences prefs={data.preferences} save={save} />
                 <Reminders prefs={data.preferences} />
+                <AiSettings />
               </FlowItem>
             ) : error ? null : (
               <div

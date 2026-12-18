@@ -9,6 +9,7 @@ import { Barcode } from "@phosphor-icons/react/dist/csr/Barcode";
 import { BookOpen } from "@phosphor-icons/react/dist/csr/BookOpen";
 import { BowlFood } from "@phosphor-icons/react/dist/csr/BowlFood";
 import { CalendarBlank } from "@phosphor-icons/react/dist/csr/CalendarBlank";
+import { Camera } from "@phosphor-icons/react/dist/csr/Camera";
 import { CaretDown } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { CaretLeft } from "@phosphor-icons/react/dist/csr/CaretLeft";
 import { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
@@ -47,6 +48,7 @@ import { Repeat } from "@phosphor-icons/react/dist/csr/Repeat";
 import { SoccerBall } from "@phosphor-icons/react/dist/csr/SoccerBall";
 import { SpeakerHigh } from "@phosphor-icons/react/dist/csr/SpeakerHigh";
 import { SpeakerSlash } from "@phosphor-icons/react/dist/csr/SpeakerSlash";
+import { Sparkle } from "@phosphor-icons/react/dist/csr/Sparkle";
 import { Star } from "@phosphor-icons/react/dist/csr/Star";
 import { Sun } from "@phosphor-icons/react/dist/csr/Sun";
 import { SunHorizon } from "@phosphor-icons/react/dist/csr/SunHorizon";
@@ -65,6 +67,7 @@ export {
   Barcode,
   BookOpen,
   CalendarBlank,
+  Camera,
   CaretDown,
   CaretLeft,
   CaretRight,
@@ -92,6 +95,7 @@ export {
   Repeat,
   SpeakerHigh,
   SpeakerSlash,
+  Sparkle,
   Star,
   Timer,
   Trophy,

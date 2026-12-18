@@ -16,8 +16,8 @@ export function SheetForm({
   children,
 }: {
   submitLabel: string;
-  /** Rejects with a message to show in the sheet. */
-  onSubmit: () => Promise<void>;
+  /** Rejects with a message to show in the sheet. Resolves to "stay" when the sheet stays open. */
+  onSubmit: () => Promise<void | "stay">;
   topSlot?: ReactNode;
   hideSubmit?: boolean;
   children: ReactNode;
@@ -38,7 +38,7 @@ export function SheetForm({
     setSubmitting(true);
     setError(null);
     try {
-      await onSubmit();
+      if ((await onSubmit()) === "stay") setSubmitting(false);
     } catch (err) {
       setError(messageOf(err, "Could not save entry"));
       setSubmitting(false);

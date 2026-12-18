@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { userPreferences } from "@/db/schema";
 import { parseJsonBody, validationErrorResponse } from "@/lib/api-utils";
 import { requireApiSession } from "@/lib/session";
-import { ensureUserPreferences } from "@/lib/user-defaults";
+import { ensureUserPreferences, toPublicPreferences } from "@/lib/user-defaults";
 import { updatePreferencesSchema } from "@/lib/validators/preferences";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ export async function GET() {
   if (errorResponse) return errorResponse;
 
   const prefs = await ensureUserPreferences(session.user.id);
-  return NextResponse.json({ preferences: prefs });
+  return NextResponse.json({ preferences: toPublicPreferences(prefs) });
 }
 
 export async function PATCH(request: Request) {
@@ -42,5 +42,5 @@ export async function PATCH(request: Request) {
     .where(eq(userPreferences.userId, session.user.id))
     .returning();
 
-  return NextResponse.json({ preferences: updated });
+  return NextResponse.json({ preferences: toPublicPreferences(updated) });
 }

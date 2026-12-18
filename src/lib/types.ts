@@ -16,8 +16,11 @@ import type {
 import type { PersonalRecordSummary } from "@/lib/health/workouts";
 import type { ReminderSlot } from "@/lib/health/reminders";
 import type { UnitSystem } from "@/lib/health/units";
+import type { AiInsightType, AiProvider } from "@/lib/validators/ai";
 
 export type {
+  AiInsightType,
+  AiProvider,
   AnalyticsRange,
   CorrelationBucket,
   CorrelationInsight,
@@ -79,6 +82,9 @@ export interface FoodLogDto {
   loggedAt: string;
   fdcId: string | null;
   barcode: string | null;
+  aiEstimated?: boolean;
+  photoUrl?: string | null;
+  source?: string;
   notes: string | null;
 }
 
@@ -293,4 +299,51 @@ export interface AnalyticsResponseDto {
     };
   };
   correlations: CorrelationInsight[];
+}
+
+export interface AiSettingsDto {
+  aiProvider: AiProvider;
+  hasAiApiKey: boolean;
+  storageConfigured: boolean;
+  canStoreByokKey: boolean;
+}
+
+export interface AiMealEstimateItemDto {
+  name: string;
+  calories: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  fiberG: number;
+  servingSize: number | null;
+  servingUnit: string | null;
+  servings: number;
+  confidence: "high" | "medium" | "low";
+  notes: string | null;
+}
+
+export interface AiMealEstimateResponseDto {
+  provider: AiProvider;
+  mealType: string | null;
+  items: AiMealEstimateItemDto[];
+  photoUrl: string | null;
+  photoSaveFailed?: boolean;
+}
+
+export interface AiInsightDto {
+  id: string;
+  insightType: AiInsightType;
+  periodStart: string;
+  periodEnd: string;
+  title: string;
+  summary: string;
+  highlights: string[];
+  provider: AiProvider;
+  createdAt: string;
+}
+
+export interface AiInsightsResponseDto {
+  insights: AiInsightDto[];
+  aiProvider: AiProvider;
+  configured: boolean;
 }

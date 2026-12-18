@@ -15,7 +15,7 @@ import {
 } from "@/lib/health/analytics";
 import { getUtcDayBounds } from "@/lib/health/dates";
 import type { AnalyticsResponseDto } from "@/lib/types";
-import { ensureUserPreferences } from "@/lib/user-defaults";
+import { ensureUserPreferences, toPublicPreferences } from "@/lib/user-defaults";
 
 export async function getAnalyticsData(
   userId: string,
@@ -134,20 +134,7 @@ export async function getAnalyticsData(
     range,
     endDateStr,
     tzOffsetMinutes,
-    preferences: {
-      userId: prefs.userId,
-      unitSystem: prefs.unitSystem === "imperial" ? "imperial" : "metric",
-      timezone: prefs.timezone,
-      waterGoalMl: prefs.waterGoalMl,
-      calorieGoalKcal: prefs.calorieGoalKcal,
-      proteinGoalG: prefs.proteinGoalG,
-      carbsGoalG: prefs.carbsGoalG,
-      fatGoalG: prefs.fatGoalG,
-      exerciseGoalMinutes: prefs.exerciseGoalMinutes,
-      sleepGoalMinutes: prefs.sleepGoalMinutes,
-      dynamicHydrationEnabled: prefs.dynamicHydrationEnabled,
-      hydrationMlPerExerciseMin: prefs.hydrationMlPerExerciseMin,
-    },
+    preferences: toPublicPreferences(prefs),
     water: waterRows,
     food: foodRows,
     exercise: exerciseRows.map((row) => ({

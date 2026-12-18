@@ -29,7 +29,11 @@ import {
   type TableCursor,
 } from "@/lib/health/sync";
 import type { SyncPushResult } from "@/lib/sync-types";
-import { ensureUserPreferences, ensureWaterPresets } from "@/lib/user-defaults";
+import {
+  ensureUserPreferences,
+  ensureWaterPresets,
+  toPublicPreferences,
+} from "@/lib/user-defaults";
 import {
   LOG_SCHEMAS,
   SECONDARY_SCHEMAS,
@@ -160,20 +164,7 @@ async function activeTemplateExercises(
 }
 
 function toPreferencesDto(prefs: typeof userPreferences.$inferSelect): UserPreferencesDto {
-  return {
-    userId: prefs.userId,
-    unitSystem: prefs.unitSystem === "imperial" ? "imperial" : "metric",
-    timezone: prefs.timezone,
-    waterGoalMl: prefs.waterGoalMl,
-    calorieGoalKcal: prefs.calorieGoalKcal,
-    proteinGoalG: prefs.proteinGoalG,
-    carbsGoalG: prefs.carbsGoalG,
-    fatGoalG: prefs.fatGoalG,
-    exerciseGoalMinutes: prefs.exerciseGoalMinutes,
-    sleepGoalMinutes: prefs.sleepGoalMinutes,
-    dynamicHydrationEnabled: prefs.dynamicHydrationEnabled,
-    hydrationMlPerExerciseMin: prefs.hydrationMlPerExerciseMin,
-  };
+  return toPublicPreferences(prefs);
 }
 
 export async function pullChanges(userId: string, cursor: SyncCursor) {

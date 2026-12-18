@@ -3,6 +3,27 @@ import { db } from "@/db";
 import { exerciseLibrary, userPreferences, waterPresets } from "@/db/schema";
 import { APP_CONFIG, DEFAULT_WATER_PRESETS } from "@/lib/config";
 import { DEFAULT_EXERCISE_LIBRARY } from "@/lib/health/exercises";
+import type { UserPreferencesDto } from "@/lib/types";
+
+/** Projects a DB preferences row to public fields, stripping encrypted secrets. */
+export function toPublicPreferences(
+  prefs: typeof userPreferences.$inferSelect
+): UserPreferencesDto {
+  return {
+    userId: prefs.userId,
+    unitSystem: prefs.unitSystem === "imperial" ? "imperial" : "metric",
+    timezone: prefs.timezone,
+    waterGoalMl: prefs.waterGoalMl,
+    calorieGoalKcal: prefs.calorieGoalKcal,
+    proteinGoalG: prefs.proteinGoalG,
+    carbsGoalG: prefs.carbsGoalG,
+    fatGoalG: prefs.fatGoalG,
+    exerciseGoalMinutes: prefs.exerciseGoalMinutes,
+    sleepGoalMinutes: prefs.sleepGoalMinutes,
+    dynamicHydrationEnabled: prefs.dynamicHydrationEnabled,
+    hydrationMlPerExerciseMin: prefs.hydrationMlPerExerciseMin,
+  };
+}
 
 export async function ensureUserPreferences(userId: string) {
   const existing = await db.query.userPreferences?.findFirst?.({

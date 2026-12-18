@@ -22,6 +22,7 @@ import {
   MEAL_ICONS,
   Minus,
   Plus,
+  Sparkle,
 } from "@/components/ui/icons";
 import { FlowItem, VesselTransition } from "@/components/ui/motion";
 import { ratioOf, Rings } from "@/components/ui/rings";
@@ -178,6 +179,13 @@ export function FoodScreen() {
             >
               <MagnifyingGlass weight="bold" className="size-4" aria-hidden="true" />
               Search food
+            </Button>
+            <Button
+              variant="quiet"
+              onClick={() => openLog("food", { foodTab: "ai" })}
+            >
+              <Sparkle weight="fill" className="size-4" aria-hidden="true" />
+              AI estimate
             </Button>
             <Button variant="quiet" onClick={() => openLog("food")}>
               <Plus weight="bold" className="size-4" aria-hidden="true" />

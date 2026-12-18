@@ -12,7 +12,7 @@ Multiple user groups across everyday casual users tracking basic daily health ha
 
 ## Product Purpose
 
-Diel is a multi-user, offline-first daily health tracker covering four interconnected daily health pillars: Water Intake (quick presets, beverage hydration multipliers, dynamic exercise-adjusted goals), Food & Nutrition (meals, calories, macros, saved favorite meals, nutrition search and barcode lookup), Exercise & Workouts (cardio activities, strength sets, templates, PR tracking, interactive 3D form guides), and Sleep & Recovery (bedtime/wake-time attribution, naps, quality ratings, tags, sleep stages), along with Trends analytics, IndexedDB offline sync, and Web Push reminders.
+Diel is a multi-user, offline-first daily health tracker covering four interconnected daily health pillars: Water Intake (quick presets, beverage hydration multipliers, dynamic exercise-adjusted goals), Food & Nutrition (meals, calories, macros, saved favorite meals, nutrition search and barcode lookup), Exercise & Workouts (cardio activities, strength sets, templates, PR tracking, interactive 3D form guides), and Sleep & Recovery (bedtime/wake-time attribution, naps, quality ratings, tags, sleep stages), along with Trends analytics, IndexedDB offline sync, Web Push reminders, and AI meal estimation and Health Coach reviews that run on each user's own API key.
 
 ## Positioning
 
@@ -20,7 +20,7 @@ Fast 1-tap logging across all four connected health pillars in one calm, no-fluf
 
 ## Operating Context
 
-Responsive web application and installable PWA used across mobile and desktop browsers (`/`, `/water`, `/food`, `/exercise`, `/sleep`, `/trends`, `/settings`, `/offline`, `/login`, `/register`). Designed for daily check-ins, quick logging on the go, nutrition search and analytics, IndexedDB offline sync with Web Push reminders, CSV/JSON data export, and planned expansion (pluggable AI Health Coach and wearable/Strava imports).
+Responsive web application and installable PWA used across mobile and desktop browsers (`/`, `/water`, `/food`, `/exercise`, `/sleep`, `/trends`, `/settings`, `/offline`, `/login`, `/register`). Designed for daily check-ins, quick logging on the go, nutrition search and analytics, AI meal estimation and Health Coach reviews, IndexedDB offline sync with Web Push reminders, CSV/JSON data export, and planned expansion (wearable/Strava imports).
 
 ## Capabilities and Constraints
 
@@ -28,7 +28,8 @@ Responsive web application and installable PWA used across mobile and desktop br
 - Preserve fast 1-tap logging (quick presets, favorite meals) alongside structured tracking (macros, strength sets, sleep stages).
 - Store all measurements in canonical metric units (`ml`, `kg`, `meters`, `grams`, `kcal`, `minutes`) with `metric` and `imperial` display/export conversion.
 - Support Light, Dark, and System themes across all pages.
-- Preserve sync-ready schema conventions (client-generatable UUIDs, soft-delete tombstones, `source` and `externalId` columns) supporting live offline-first IndexedDB sync and the planned AI Health Coach and wearable/Strava roadmap.
+- Preserve sync-ready schema conventions (client-generatable UUIDs, soft-delete tombstones, `source` and `externalId` columns) supporting live offline-first IndexedDB sync and the planned wearable/Strava roadmap.
+- Run AI features only on the user's own Gemini, OpenAI, or Anthropic key. All other features work without one.
 - Enforce per-user tenant isolation and CSV formula-injection sanitization.
 
 ## Brand Commitments

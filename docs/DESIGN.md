@@ -13,7 +13,7 @@
 - **Authentication**: Better Auth (`better-auth`) stored in PostgreSQL (Email + Password, optional Google & GitHub OAuth)
 - **Validation**: Zod (shared client/server schemas)
 - **PWA & Offline Sync**: Serwist Service Worker + IndexedDB (`dexie`) mirror & outbox + Background Sync + Web Push
-- **AI Adapter (Phase 4)**: Pluggable Vercel AI SDK adapter (Google Gemini default, OpenAI/Anthropic swappable, optional encrypted user BYOK key)
+- **AI Adapter**: Pluggable Vercel AI SDK adapter (Google Gemini default, OpenAI/Anthropic swappable), bring your own key only, stored with AES-256-GCM
 - **Wearables (Phase 5)**: File parsers (Apple Health `export.xml`, Google Health Connect JSON, Strava GPX/TCX, CSV) + Strava OAuth2 live sync
 
 ### 1.2 System Architecture
@@ -32,16 +32,16 @@ flowchart TB
     Auth["Better Auth (/api/auth/*)"]
     API["Domain API Routes (/api/water, food, exercise, sleep, dashboard, analytics, preferences, reminders, push, export, account)"]
     SyncAPI["Delta Sync Endpoint (/api/sync)"]
-    AI["Pluggable AI Adapter - Vercel AI SDK (Phase 4)"]
+    AI["Pluggable AI Adapter (/api/ai/*)"]
     Import["Wearable Parsers & Strava OAuth (Phase 5)"]
   end
 
   subgraph Storage["Data & External Services"]
     PG[("PostgreSQL (Drizzle ORM)")]
     Nutrition["Open Food Facts / USDA API"]
-    LLM["Gemini / OpenAI / Anthropic (Phase 4)"]
+    LLM["Gemini / OpenAI / Anthropic"]
     Strava["Strava API (Phase 5)"]
-    Obj["Optional S3 / Cloudflare R2 (Meal Photos, Phase 4)"]
+    Obj["Optional S3 / Cloudflare R2 (Meal Photos)"]
   end
 
   UI <--> Auth
@@ -51,6 +51,8 @@ flowchart TB
   API <--> PG
   SyncAPI <--> PG
   API <--> Nutrition
+  UI <--> AI
+  AI <--> PG
   AI <--> LLM
   AI <--> Obj
   Import <--> Strava
@@ -87,7 +89,7 @@ Every domain table supports offline-first sync and future wearable deduplication
 | **Exercise** | `exercise_library`, `workout_templates`, `workout_template_exercises` | Exercise catalog & reusable workout templates |
 | **Sleep** | `sleep_logs` | Night sleep & naps (`bedtime`, `wake_time`, `sleep_date`, `duration_minutes`, `is_nap`, `quality_rating`, sleep stages, `tags`) |
 | **PWA & Push** | `push_subscriptions`, `reminder_schedules` | Web Push keys & configurable reminder rules |
-| **AI Coach (Phase 4, planned)** | `ai_insights` | Weekly summaries, anomaly alerts, habit recommendations (schema defined, runtime planned) |
+| **AI Coach** | `ai_insights` | Weekly summaries, anomaly alerts, habit recommendations |
 | **Wearables (Phase 5, planned)** | `wearable_connections`, `import_jobs` | Strava OAuth tokens & file import job tracking (schema defined, runtime planned) |
 
 ---
@@ -142,12 +144,12 @@ A domain streak counts consecutive calendar days (ending today or yesterday if t
 - `/api/cron/reminders` has no user session. It requires `Authorization: Bearer $CRON_SECRET`.
 
 ### 4.2 Data Portability & Account Deletion
-- **JSON Export (`GET /api/export?format=json`)**: Returns a JSON archive of preferences, presets, water logs, food logs, favorite meals, exercise logs (with nested sets), workout templates (with exercises), custom exercises, sleep logs, and reminder schedules.
+- **JSON Export (`GET /api/export?format=json`)**: Returns a JSON archive of preferences (with `encryptedAiApiKey` redacted), presets, water logs, food logs, favorite meals, exercise logs (with nested sets), workout templates (with exercises), custom exercises, sleep logs, reminder schedules, and AI insights.
 - **CSV Export (`GET /api/export?format=csv`)**: Exports a unified chronological activity CSV with **CSV formula injection sanitization** (any cell starting with `=`, `+`, `-`, `@`, `\t`, or `\r` is prefixed with `'`).
-- **Account Deletion (`DELETE /api/account`)**: Deletes the `user` row inside PostgreSQL (`ON DELETE CASCADE` removes all domain data and Better Auth sessions/accounts) and clears session cookies.
+- **Account Deletion (`DELETE /api/account`)**: Deletes the `user` row inside PostgreSQL (`ON DELETE CASCADE` removes all domain data and Better Auth sessions/accounts) and clears session cookies. Meal photos already saved to S3/R2 are not deleted.
 
-### 4.3 Secret Handling (Future AI BYOK)
-User-provided AI API keys (Phase 4) will be encrypted server-side using AES-256-GCM keyed from a dedicated server secret before storing in `user_preferences.encrypted_ai_api_key` and never returned in plaintext to the client.
+### 4.3 Secret Handling (AI BYOK)
+AI features run only on a key the user adds in Settings. The server has no provider key of its own, so `/api/ai/meal` and `POST /api/ai/insights` return `422` until one is saved. Keys are encrypted server-side with AES-256-GCM (HKDF-SHA256 derived key from `AI_KEY_ENCRYPTION_SECRET`, falling back to `BETTER_AUTH_SECRET`) before storing in `user_preferences.encrypted_ai_api_key`. `toPublicPreferences` strips `encryptedAiApiKey` from every API, dashboard, analytics, sync, and export response. A stored key belongs to the provider it was saved for, so changing provider deletes it.
 
 ### 4.4 Offline Sync
 - **Local first**: the UI reads and writes one IndexedDB database per user (`src/lib/offline/`). Browsers that block IndexedDB fall back to the REST API.
@@ -189,10 +191,10 @@ User-provided AI API keys (Phase 4) will be encrypted server-side using AES-256-
 - Web Push subscription management (`push_subscriptions`) and scheduled reminders (`reminder_schedules`) for hydration, meals, workouts, and bedtime.
 - Custom non-native controls across forms and settings (`Calendar`, `TimeWheel`, `SelectRow`, searchable timezone sheet, and in-app form validation).
 
-### Phase 4: Pluggable AI Logging & Health Coach (Planned)
-- Vercel AI SDK adapter defaulting to Google Gemini, swappable to OpenAI/Anthropic, with optional encrypted user BYOK key in Settings.
-- Natural-language meal parser (`"2 scrambled eggs, sourdough toast, and black coffee"`) & ephemeral meal photo estimation (optional S3/R2 storage).
-- AI Health Coach generating weekly summaries, anomaly detection, and actionable habit recommendations stored in `ai_insights`.
+### Phase 4: Pluggable AI Logging & Health Coach (Complete)
+- Vercel AI SDK adapter defaulting to Google Gemini, swappable to OpenAI/Anthropic, running only on each user's own AES-256-GCM encrypted key from Settings (`/api/ai/settings`).
+- Natural-language meal parser (`"2 scrambled eggs, sourdough toast, and black coffee"`) and meal photo estimation (`/api/ai/meal`), with optional S3/R2 meal photo storage (`src/lib/storage.ts`).
+- AI Health Coach generating weekly summaries, anomaly detection, and habit recommendations stored in `ai_insights` (`/api/ai/insights`, rendered on `/trends`).
 
 ### Phase 5: Wearable Imports & Strava Live Sync (Planned)
 - Streaming/chunked parsers for Apple Health (`export.xml`), Google Health Connect (JSON), Strava (`GPX`/`TCX`), and generic CSV.

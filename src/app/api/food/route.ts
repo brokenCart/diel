@@ -70,8 +70,10 @@ export async function POST(request: Request) {
       loggedAt: loggedAt ? new Date(loggedAt) : new Date(),
       fdcId: rest.fdcId ?? null,
       barcode: rest.barcode ?? null,
+      aiEstimated: rest.aiEstimated ?? false,
+      photoUrl: rest.photoUrl ?? null,
       notes: rest.notes ?? null,
-      source: "manual",
+      source: rest.source ?? (rest.aiEstimated ? "ai" : "manual"),
     })
     .returning();
 

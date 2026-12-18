@@ -21,6 +21,7 @@ import { Segmented } from "@/components/ui/form";
 import { DOMAINS, IconTile } from "@/components/ui/icons";
 import { FlowItem, PageTransition, SlidingIndicator } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
+import { AiCoachSection } from "./ai-coach-section";
 import { CorrelationChart } from "./correlation-chart";
 import { TrendChart } from "./trend-chart";
 
@@ -535,6 +536,10 @@ export function TrendsScreen() {
           </FlowItem>
           </div>
         ) : null}
+
+        <FlowItem index={6}>
+          <AiCoachSection anchorDate={anchorDate} />
+        </FlowItem>
       </div>
     </PageTransition>
   );

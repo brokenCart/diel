@@ -49,7 +49,7 @@ interface LogContextValue {
     kind: LogKind,
     options?: {
       meal?: MealType;
-      foodTab?: "manual" | "search";
+      foodTab?: "manual" | "search" | "ai";
       template?: WorkoutTemplateDto;
       exercise?: { name: string; category: string };
       waterLog?: WaterLogDto;
@@ -74,7 +74,7 @@ export function LogProvider({ children }: { children: ReactNode }) {
     open: boolean;
     kind: LogKind;
     meal?: MealType;
-    foodTab?: "manual" | "search";
+    foodTab?: "manual" | "search" | "ai";
     template?: WorkoutTemplateDto;
     exercise?: { name: string; category: string };
     waterLog?: WaterLogDto;

@@ -8,8 +8,9 @@ Diel is a responsive, multi-user health tracker built with **Next.js (App Router
 - **Sleep & Recovery**: Bedtime & wake time (auto duration & wake-date attribution), naps, 1-5 quality rating, factor tags, and optional sleep stages.
 - **Trends & Analytics**: 7/30/90-day charts per domain and cross-domain correlation visualizations (`/trends`).
 - **Offline-First PWA & Reminders**: IndexedDB (`dexie`) mirror and outbox queue, `/api/sync`, Serwist service worker, and Web Push reminders.
+- **AI Logging & Health Coach**: Bring your own Gemini, OpenAI, or Anthropic API key (stored encrypted), natural-language and photo meal estimation, and saved weekly reviews on `/trends`.
 
-Phases 1-3 are implemented. For the full system architecture and planned Phases 4-5 (Pluggable AI Health Coach, Wearable imports and Strava live sync), see [docs/DESIGN.md](./docs/DESIGN.md).
+Phases 1-4 are implemented. For the full system architecture and planned Phase 5 (Wearable imports and Strava live sync), see [docs/DESIGN.md](./docs/DESIGN.md).
 
 ---
 
@@ -28,7 +29,7 @@ Generate a secure `BETTER_AUTH_SECRET`:
 openssl rand -base64 32
 ```
 
-Optional OAuth providers (`GOOGLE_CLIENT_ID`/`SECRET`, `GITHUB_CLIENT_ID`/`SECRET`) can be added to `.env` to enable social sign-in buttons automatically. `USDA_API_KEY` is also optional for food search (falls back to Open Food Facts and USDA `DEMO_KEY`).
+Optional OAuth providers (`GOOGLE_CLIENT_ID`/`SECRET`, `GITHUB_CLIENT_ID`/`SECRET`) can be added to `.env` to enable social sign-in buttons automatically. `USDA_API_KEY` is also optional for food search (falls back to Open Food Facts and USDA `DEMO_KEY`). AI meal estimation and Health Coach are bring your own key: each user adds a Gemini, OpenAI, or Anthropic key in Settings, and there is no server-wide key. Set `AI_KEY_ENCRYPTION_SECRET` to encrypt those keys separately from `BETTER_AUTH_SECRET` (used as the fallback). Changing the secret in use makes saved keys unreadable, so users must enter them again. Optional S3/R2 variables (`S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_URL`) keep uploaded meal photos.
 
 ### 2. Start PostgreSQL
 You can connect to any PostgreSQL database (Neon, Supabase, local Postgres) via `DATABASE_URL`, or start one locally with Docker Compose:

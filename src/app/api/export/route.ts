@@ -2,6 +2,7 @@ import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import {
+  aiInsights,
   exerciseLibrary,
   exerciseLogs,
   favoriteMeals,
@@ -16,7 +17,7 @@ import {
 } from "@/db/schema";
 import { toCsv } from "@/lib/health/export";
 import { requireApiSession } from "@/lib/session";
-import { ensureUserPreferences } from "@/lib/user-defaults";
+import { ensureUserPreferences, toPublicPreferences } from "@/lib/user-defaults";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,7 @@ export async function GET(request: Request) {
     templateExercises,
     customExercises,
     reminders,
+    insights,
   ] = await Promise.all([
     ensureUserPreferences(userId),
     db
@@ -104,6 +106,11 @@ export async function GET(request: Request) {
       )
       .orderBy(asc(exerciseLibrary.name)),
     db.select().from(reminderSchedules).where(eq(reminderSchedules.userId, userId)),
+    db
+      .select()
+      .from(aiInsights)
+      .where(eq(aiInsights.userId, userId))
+      .orderBy(desc(aiInsights.createdAt)),
   ]);
 
   const dateStamp = new Date().toISOString().slice(0, 10);
@@ -191,7 +198,10 @@ export async function GET(request: Request) {
       name: session.user.name,
       email: session.user.email,
     },
-    preferences: prefs,
+    preferences: {
+      ...toPublicPreferences(prefs),
+      aiProvider: prefs.aiProvider,
+    },
     waterPresets: presets,
     waterLogs: water,
     foodLogs: food,
@@ -207,6 +217,7 @@ export async function GET(request: Request) {
     customExercises,
     sleepLogs: sleep,
     reminders,
+    aiInsights: insights,
   };
 
   return new NextResponse(JSON.stringify(payload, null, 2), {

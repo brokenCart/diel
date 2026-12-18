@@ -12,7 +12,7 @@ Authoritative guide for AI coding agents working in **Diel** (`diel`).
 - **Exercise & Workouts** (`orange-500`): Cardio/activity logging plus structured strength sets.
 - **Sleep & Recovery** (`indigo-500`): Bedtime/wake-time tracking, naps, quality ratings, tags, and sleep stages.
 
-Phases 1-3 (Core Logging, Nutrition Search & Analytics, Offline IndexedDB + Web Push) are implemented. For the full 5-phase architecture and planned Phases 4-5 (Pluggable AI Health Coach, Wearable Imports & Strava Sync), always consult [`docs/DESIGN.md`](./docs/DESIGN.md) before designing new features.
+Phases 1-4 (Core Logging, Nutrition Search & Analytics, Offline IndexedDB + Web Push, Pluggable AI Logging & Health Coach) are implemented. For the full 5-phase architecture and planned Phase 5 (Wearable Imports & Strava Sync), always consult [`docs/DESIGN.md`](./docs/DESIGN.md) before designing new features.
 
 ---
 
@@ -31,7 +31,10 @@ Phases 1-3 (Core Logging, Nutrition Search & Analytics, Offline IndexedDB + Web 
 - `src/db/schema/`: Modular Drizzle schema (`auth.ts`, `preferences.ts`, `water.ts`, `food.ts`, `exercise.ts`, `sleep.ts`, `reminders.ts`, `future.ts`, `index.ts`).
 - `src/db/index.ts`: Lazy-safe PostgreSQL connection & `isDatabaseConfigured()`.
 - `src/lib/auth.ts`, `src/lib/auth-client.ts`, `src/lib/session.ts`: Better Auth server/client setup and session helpers.
-- `src/lib/health/`: Pure domain logic (`units.ts`, `hydration.ts`, `sleep.ts`, `streaks.ts`, `dates.ts`, `export.ts`, `analytics.ts`, `dashboard.ts`, `exercises.ts`, `exercise-guides/`, `exercise-3d.ts`, `exercise-kinematics.ts`, `log-values.ts`, `nutrition.ts`, `reminders.ts`, `sync.ts`, `workouts.ts`, `clock.ts`, `timezones.ts`) + `__tests__/`.
+- `src/lib/health/`: Pure domain logic (`units.ts`, `hydration.ts`, `sleep.ts`, `streaks.ts`, `dates.ts`, `export.ts`, `analytics.ts`, `coach.ts`, `dashboard.ts`, `exercises.ts`, `exercise-guides/`, `exercise-3d.ts`, `exercise-kinematics.ts`, `log-values.ts`, `nutrition.ts`, `reminders.ts`, `sync.ts`, `workouts.ts`, `clock.ts`, `timezones.ts`) + `__tests__/`.
+- `src/lib/ai/`: Pluggable Vercel AI SDK adapter (`provider.ts`), AES-256-GCM encryption for user API keys (`crypto.ts`), meal estimation (`meal-service.ts`), and Health Coach (`coach-service.ts`).
+- `src/lib/storage.ts`: Optional S3/Cloudflare R2 meal photo uploads with SigV4 signing and magic-byte image validation.
+- `src/lib/barcode-scanner.ts`: Camera barcode decoding (native `BarcodeDetector`, ZXing fallback).
 - `src/lib/validators/`: Zod schemas shared by API routes and client forms.
 - `src/lib/offline/`: IndexedDB copy, change queue, sync client, and service worker helpers. Runs in the browser and the service worker, so no React or `window` in `db.ts`, `entries.ts`, or `sync.ts`.
 - `src/lib/sync-service.ts`: Delta pull and last-write-wins push behind `/api/sync`.
@@ -39,7 +42,7 @@ Phases 1-3 (Core Logging, Nutrition Search & Analytics, Offline IndexedDB + Web 
 - `src/lib/reminder-service.ts`, `src/lib/reminder-scheduler.ts`, `src/lib/push.ts`, `src/instrumentation.ts`: Reminder schedules, Web Push delivery, and the once-a-minute check.
 - `src/app/sw.ts` & `src/app/offline/page.tsx`: Service worker source (served at `/serwist/sw.js`) and offline fallback page.
 - `src/lib/dashboard-service.ts`: Unified daily aggregation, streak calculation, and timeline builder.
-- `src/app/api/`: Authenticated REST API routes (`/api/water*`, `/api/food*`, `/api/exercise*`, `/api/sleep*`, `/api/dashboard`, `/api/analytics`, `/api/preferences`, `/api/sync`, `/api/reminders`, `/api/push`, `/api/cron/reminders`, `/api/export`, `/api/account`, `/api/health`, `/api/auth/[...all]`).
+- `src/app/api/`: Authenticated REST API routes (`/api/water*`, `/api/food*`, `/api/exercise*`, `/api/sleep*`, `/api/ai/*`, `/api/dashboard`, `/api/analytics`, `/api/preferences`, `/api/sync`, `/api/reminders`, `/api/push`, `/api/cron/reminders`, `/api/export`, `/api/account`, `/api/health`, `/api/auth/[...all]`).
 - `src/app/(auth)/`: Public `/login` and `/register` pages.
 - `src/app/(app)/`: Authenticated app shell and pages (`/`, `/water`, `/food`, `/exercise`, `/sleep`, `/trends`, `/settings`).
 - `src/components/`: UI primitives (`ui/`, including `ui/motion.tsx` for transitions and disclosures), layout (`layout/`), theme provider (`providers/`), and domain client views.
@@ -72,6 +75,8 @@ Phases 1-3 (Core Logging, Nutrition Search & Analytics, Offline IndexedDB + Web 
    - Preserve `@custom-variant dark (&:where(.dark, .dark *));` in `src/app/globals.css` so `next-themes` (`attribute="class"`) toggles dark mode reliably.
    - Do not use `next/font/google` in `src/app/layout.tsx` unless offline build fallback is verified; Inter is self-hosted from `src/app/fonts/` with `next/font/local`, so offline builds succeed.
 7. **Domain Math & Security**:
+   - AI is bring your own key. Never add a server-wide provider key or fallback. Read keys only through `src/lib/ai/provider.ts`, and return preferences only through `toPublicPreferences`, which strips `encryptedAiApiKey`.
+   - A saved key belongs to one provider. Changing `aiProvider` must clear it.
    - Hydration: use `computeEffectiveMl` and `computeDynamicWaterGoal` from `src/lib/health/hydration.ts`.
    - Sleep: attribute sessions to the wake-up local date (`sleepDate`) via `getSleepAttributionDate`, and distinguish naps (`isNap: true`).
    - CSV Export: always use `toCsv` / `sanitizeCsvCell` from `src/lib/health/export.ts` to prevent CSV formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`).

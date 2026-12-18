@@ -37,6 +37,9 @@ export function foodValues(data: LogInput<"food">, editedAt: Date) {
     loggedAt: data.loggedAt ? new Date(data.loggedAt) : editedAt,
     fdcId: data.fdcId ?? null,
     barcode: data.barcode ?? null,
+    aiEstimated: data.aiEstimated ?? false,
+    photoUrl: data.photoUrl ?? null,
+    source: data.source ?? (data.aiEstimated ? "ai" : "manual"),
     notes: data.notes ?? null,
   };
 }

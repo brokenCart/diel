@@ -9,7 +9,11 @@ import {
 } from "@/db/schema";
 import { buildDashboard, getDashboardHistoryStart } from "@/lib/health/dashboard";
 import { getTodayDateStr, getUtcDayBounds } from "@/lib/health/dates";
-import { ensureUserPreferences, ensureWaterPresets } from "@/lib/user-defaults";
+import {
+  ensureUserPreferences,
+  ensureWaterPresets,
+  toPublicPreferences,
+} from "@/lib/user-defaults";
 
 export async function getDashboardData(
   userId: string,
@@ -167,7 +171,7 @@ export async function getDashboardData(
     dateStr,
     todayStr,
     tzOffsetMinutes,
-    preferences: prefs,
+    preferences: toPublicPreferences(prefs),
     presets,
     day: {
       water: dayWater,
