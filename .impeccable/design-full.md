@@ -92,7 +92,7 @@ Neutral ground, saturated subjects. Tokens live in `src/app/globals.css`, with a
 
 ## Layout
 
-Phones get a single column with an edge-to-edge tab bar that holds the five tabs and a round + button. It fills the bottom safe area, and `--tabbar-height` is the space pages and toasts leave for it. From 768px a 240px sidebar replaces the tab bar. From 1024px heroes sit in two columns. Content stops at 68rem, settings at 42rem. Gaps are 12px between tiles (16px from 1024px) and 24px between sections.
+Phones get a single column with an edge-to-edge tab bar that holds the five tabs and a round + button. It fills the bottom safe area, and `--tabbar-height` is the space pages and toasts leave for it. From 768px a 240px sidebar replaces the tab bar. From 1024px heroes sit in two columns and bento tiles use a 12-column grid. From 1280px (`xl`) the week strip moves inline into the header, daily logs and secondary panels dock into a sticky right rail beside the main workspace, settings split into two columns, and trends connections span three columns. From 1536px (`2xl`) padding, rail widths, and tile columns scale up. Content stops at 104rem and settings at 78rem. Gaps are 12px between tiles (16px from 1024px, 20px on wide workspaces) and 24px between sections.
 
 ## Elevation & Depth
 

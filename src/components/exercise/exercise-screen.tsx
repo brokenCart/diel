@@ -69,7 +69,7 @@ function ExerciseHero({ data }: { data: DashboardResponseDto }) {
       >
         <div className="flex items-center justify-between gap-4">
           <div>
-            <p className="text-hero font-bold text-exercise">
+            <p className="text-large font-bold text-exercise sm:text-hero xl:text-[2.75rem] 2xl:text-hero">
               <Figure value={exercise.totalMinutes} format={formatDuration} />
             </p>
             <p className="mt-1 text-sub font-medium text-secondary">
@@ -80,7 +80,7 @@ function ExerciseHero({ data }: { data: DashboardResponseDto }) {
             size={120}
             stroke={13}
             animate
-            className="w-28 max-[359px]:hidden"
+            className="w-28 max-[359px]:hidden xl:w-24 2xl:w-28"
             rings={[
               {
                 id: "exercise",
@@ -96,11 +96,11 @@ function ExerciseHero({ data }: { data: DashboardResponseDto }) {
             />
           </Rings>
         </div>
-        <dl className="grid grid-cols-3 gap-3">
+        <dl className="grid grid-cols-3 gap-2 2xl:gap-3">
           {stats.map((stat) => (
             <div key={stat.label} className="flex flex-col-reverse">
               <dt className="text-foot font-medium text-secondary">{stat.label}</dt>
-              <dd className="text-title font-bold tabular-nums">
+              <dd className="text-title font-bold tabular-nums xl:text-headline 2xl:text-title">
                 {withSmallUnits(stat.value)}
               </dd>
             </div>
@@ -150,9 +150,9 @@ function Templates({ templates }: { templates: WorkoutTemplateDto[] }) {
           </button>
         ) : null}
       </div>
-      <ul className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto scroll-px-4 px-4 sm:mx-0 sm:px-0">
+      <ul className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto scroll-px-4 px-4 sm:mx-0 sm:px-0 lg:grid lg:grid-cols-3 lg:overflow-visible 2xl:grid-cols-4">
         {templates.map((template) => (
-          <li key={template.id} className="w-48 shrink-0 snap-start">
+          <li key={template.id} className="w-48 shrink-0 snap-start lg:w-auto lg:min-w-0">
             <div className={cardBase}>
               <div className="flex w-full items-start justify-between gap-2">
                 <IconTile
@@ -214,7 +214,7 @@ function Templates({ templates }: { templates: WorkoutTemplateDto[] }) {
             </div>
           </li>
         ))}
-        <li className="w-40 shrink-0 snap-start">
+        <li className="w-40 shrink-0 snap-start lg:w-auto lg:min-w-0">
           <button
             type="button"
             onClick={() => openLog("template")}
@@ -487,58 +487,62 @@ export function ExerciseScreen() {
         {(dayData) => {
           const { logs } = dayData.summary.exercise;
           return (
-            <div className="space-y-6">
-              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
-                <ExerciseHero data={dayData} />
-                <FlowItem index={2} className="flex flex-col">
-                  <WeekBars
-                    domain="exercise"
-                    className="flex-1"
-                    values={dayData.week.map((day) => ({
-                      date: day.date,
-                      value: day.exerciseMinutes,
-                    }))}
-                    goal={dayData.summary.exercise.goalMinutes}
-                    format={formatDuration}
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start xl:gap-5 2xl:grid-cols-[minmax(0,1fr)_25rem]">
+              <div className="space-y-6">
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
+                  <ExerciseHero data={dayData} />
+                  <FlowItem index={2} className="flex flex-col">
+                    <WeekBars
+                      domain="exercise"
+                      className="flex-1"
+                      values={dayData.week.map((day) => ({
+                        date: day.date,
+                        value: day.exerciseMinutes,
+                      }))}
+                      goal={dayData.summary.exercise.goalMinutes}
+                      format={formatDuration}
+                    />
+                  </FlowItem>
+                </div>
+                <FlowItem index={3}>
+                  <Templates templates={templates} />
+                </FlowItem>
+                <FlowItem index={5}>
+                  <ExerciseGuideSection
+                    onSelect={(guide) =>
+                      setActiveGuide({ guide, isFallback: false })
+                    }
                   />
                 </FlowItem>
               </div>
-              <FlowItem index={3}>
-                <Templates templates={templates} />
-              </FlowItem>
-              <FlowItem index={4}>
-                <EntryList
-                  title="Workouts"
-                  entries={logs.map(exerciseEntry)}
-                  emptyText="No workouts logged"
-                  addLabel="Log workout"
-                  onAdd={() => openLog("exercise")}
-                  renderDetail={(entry) => {
-                    const log = logs.find((item) => item.id === entry.id);
-                    return log ? (
-                      <WorkoutDetail
-                        log={log}
-                        unitSystem={unitSystem}
-                        onOpenGuide={openGuideByName}
-                      />
-                    ) : null;
-                  }}
-                />
-              </FlowItem>
-              <FlowItem index={5}>
-                <ExerciseGuideSection
-                  onSelect={(guide) =>
-                    setActiveGuide({ guide, isFallback: false })
-                  }
-                />
-              </FlowItem>
-              <FlowItem index={6}>
-                <PersonalRecords
-                  records={records}
-                  unitSystem={unitSystem}
-                  onOpenGuide={(name) => openGuideByName(name, "strength")}
-                />
-              </FlowItem>
+              <div className="space-y-6 xl:sticky xl:top-7">
+                <FlowItem index={4}>
+                  <EntryList
+                    title="Workouts"
+                    entries={logs.map(exerciseEntry)}
+                    emptyText="No workouts logged"
+                    addLabel="Log workout"
+                    onAdd={() => openLog("exercise")}
+                    renderDetail={(entry) => {
+                      const log = logs.find((item) => item.id === entry.id);
+                      return log ? (
+                        <WorkoutDetail
+                          log={log}
+                          unitSystem={unitSystem}
+                          onOpenGuide={openGuideByName}
+                        />
+                      ) : null;
+                    }}
+                  />
+                </FlowItem>
+                <FlowItem index={6}>
+                  <PersonalRecords
+                    records={records}
+                    unitSystem={unitSystem}
+                    onOpenGuide={(name) => openGuideByName(name, "strength")}
+                  />
+                </FlowItem>
+              </div>
             </div>
           );
         }}

@@ -39,7 +39,7 @@ export function WeekStrip({ domain }: { domain?: Domain }) {
   }
 
   if (!data) {
-    return <div className="h-[5.5rem] animate-pulse rounded-card bg-fill" />;
+    return <div className="h-[4.75rem] animate-pulse rounded-card bg-fill xl:h-[4.5rem]" />;
   }
 
   const weekSlideClass =
@@ -55,7 +55,7 @@ export function WeekStrip({ domain }: { domain?: Domain }) {
         type="button"
         onClick={() => setDate(addDays(dateStr, -7))}
         aria-label="Previous week"
-        className="flex h-16 w-6 shrink-0 items-center justify-center rounded-full text-secondary transition duration-150 ease-ios hover:bg-fill hover:text-label active:scale-90 sm:w-10"
+        className="flex h-14 w-6 shrink-0 items-center justify-center rounded-full text-secondary transition duration-150 ease-ios hover:bg-fill hover:text-label active:scale-90 sm:w-9 xl:w-8"
       >
         <CaretLeft weight="bold" className="size-4" aria-hidden="true" />
       </button>
@@ -84,14 +84,14 @@ export function WeekStrip({ domain }: { domain?: Domain }) {
                 aria-label={formatReadableDate(date)}
                 aria-current={selected ? "date" : undefined}
                 className={cn(
-                  "relative z-10 flex w-full flex-col items-center rounded-[1.25rem] py-2 transition duration-200 ease-ios active:scale-95",
+                  "relative z-10 flex w-full flex-col items-center rounded-[1.25rem] py-2 xl:py-1.5 transition duration-200 ease-ios active:scale-95",
                   selected ? "" : "hover:bg-surface/45",
                   future ? "opacity-45" : ""
                 )}
               >
                 <span
                   key={weekStart}
-                  className={cn("flex flex-col items-center gap-1.5", weekSlideClass)}
+                  className={cn("flex flex-col items-center gap-1.5 xl:gap-1", weekSlideClass)}
                 >
                   <span
                     className={cn(
@@ -135,7 +135,7 @@ export function WeekStrip({ domain }: { domain?: Domain }) {
         type="button"
         onClick={() => setDate(addDays(dateStr, 7))}
         aria-label="Next week"
-        className="flex h-16 w-6 shrink-0 items-center justify-center rounded-full text-secondary transition duration-150 ease-ios hover:bg-fill hover:text-label active:scale-90 sm:w-10"
+        className="flex h-14 w-6 shrink-0 items-center justify-center rounded-full text-secondary transition duration-150 ease-ios hover:bg-fill hover:text-label active:scale-90 sm:w-9 xl:w-8"
       >
         <CaretRight weight="bold" className="size-4" aria-hidden="true" />
       </button>

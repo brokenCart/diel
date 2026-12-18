@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatReadableDate } from "@/lib/health/dates";
 import {
   formatDuration,
@@ -91,11 +91,27 @@ export function CorrelationChart({
   insight: CorrelationInsight;
   unitSystem: UnitSystem;
 }) {
+  const plotRef = useRef<HTMLDivElement>(null);
+  const [chartWidth, setChartWidth] = useState(360);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const { points, stats, buckets } = insight;
+  const hasPlot = points.length >= 3;
 
-  const width = 360;
-  const height = 172;
+  useEffect(() => {
+    const el = plotRef.current;
+    if (!hasPlot || !el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const next = Math.max(240, Math.round(entry.contentRect.width));
+      setChartWidth((prev) => (prev === next ? prev : next));
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasPlot]);
+
+  const width = chartWidth;
+  const height = 176;
   const padLeft = 10;
   const padRight = 10;
   const padTop = 14;
@@ -179,7 +195,7 @@ export function CorrelationChart({
           </p>
         </div>
       ) : (
-        <div className="space-y-1.5">
+        <div ref={plotRef} className="space-y-1.5">
           <svg
             viewBox={`0 0 ${width} ${height}`}
             className="h-44 w-full overflow-visible"

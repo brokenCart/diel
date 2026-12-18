@@ -119,7 +119,7 @@ export function TrendsScreen() {
     <PageTransition>
       <div className="space-y-5">
         <header
-          className="flow-item flex items-center justify-between gap-4"
+          className="flow-item grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] md:grid-cols-[minmax(0,1fr)_auto]"
           style={{ "--flow-index": 0 } as CSSProperties}
         >
           <div className="min-w-0">
@@ -135,28 +135,35 @@ export function TrendsScreen() {
           >
             <Avatar name={user.name || user.email} />
           </Link>
+          <div className="col-span-2 sm:col-span-1 sm:w-72">
+            <Segmented
+              ariaLabel="Time range"
+              options={RANGE_OPTIONS}
+              value={range}
+              onChange={(next) => {
+                setRange(next);
+                setSelectedBars({});
+              }}
+            />
+          </div>
         </header>
-
-        <FlowItem index={1} className="max-w-sm">
-          <Segmented
-            ariaLabel="Time range"
-            options={RANGE_OPTIONS}
-            value={range}
-            onChange={(next) => {
-              setRange(next);
-              setSelectedBars({});
-            }}
-          />
-        </FlowItem>
 
         {error ? (
           <ErrorNote onRetry={() => setReloadKey((k) => k + 1)}>{error}</ErrorNote>
         ) : null}
 
         {!data && !error ? (
-          <div aria-busy="true" aria-label="Loading trends" className="space-y-4">
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
+          <div aria-busy="true" aria-label="Loading trends" className="space-y-6">
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4 xl:gap-5">
               {[0, 1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  className="h-72 animate-pulse rounded-card bg-fill"
+                />
+              ))}
+            </div>
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4 xl:grid-cols-3 xl:gap-5">
+              {[0, 1, 2].map((i) => (
                 <div
                   key={i}
                   className="h-72 animate-pulse rounded-card bg-fill"
@@ -171,7 +178,7 @@ export function TrendsScreen() {
               switching ? "opacity-55" : "opacity-100"
             )}
           >
-          <section aria-label="Daily averages" className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
+          <section aria-label="Daily averages" className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4 xl:gap-5">
             {/* Water Trend */}
             <article
               className="flow-item flex flex-col justify-between gap-4 rounded-card bg-surface p-5"
@@ -477,7 +484,7 @@ export function TrendsScreen() {
           <FlowItem index={5}>
             <section aria-label="Cross-domain connections">
               <h2 className="mb-3 px-1 text-title font-bold">Connections</h2>
-              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4 xl:grid-cols-3 xl:gap-5">
                 {data.correlations.map((insight) => (
                   <CorrelationChart
                     key={insight.id}
