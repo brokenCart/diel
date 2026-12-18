@@ -92,7 +92,7 @@ Neutral ground, saturated subjects. Tokens live in `src/app/globals.css`, with a
 
 ## Layout
 
-Phones get a single column with a floating tab bar and a separate round + button. From 768px a 240px sidebar replaces the tab bar. From 1024px heroes sit in two columns. Content stops at 68rem, settings at 42rem. Gaps are 12px between tiles (16px from 1024px) and 24px between sections.
+Phones get a single column with an edge-to-edge tab bar that holds the five tabs and a round + button. It fills the bottom safe area, and `--tabbar-height` is the space pages and toasts leave for it. From 768px a 240px sidebar replaces the tab bar. From 1024px heroes sit in two columns. Content stops at 68rem, settings at 42rem. Gaps are 12px between tiles (16px from 1024px) and 24px between sections.
 
 ## Elevation & Depth
 
@@ -100,12 +100,12 @@ Flat. Depth comes from surface against canvas.
 
 **Shadow Vocabulary**
 
-- **Floating** (`0 8px 28px -6px rgba(0,0,0,0.18)`): tab bar, + button, toast.
+- **Floating** (`0 8px 28px -6px rgba(0,0,0,0.18)`): toast.
 - **Thumb** (`0 2px 8px rgba(0,0,0,0.12)`): segmented control and switch thumbs.
 
 ## Shapes
 
-Cards use 26px corners, grouped rows 16px, sheets 28px. Actions, chips, and segments are full pills. No outlines: rows are split by a hairline inset to the text.
+Cards use 26px corners, grouped rows 16px, sheets 28px. Actions, chips, and segments are full pills. No outlines: rows are split by a hairline inset to the text. The tab bar has a hairline along its top edge.
 
 ## Motion
 

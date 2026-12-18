@@ -139,19 +139,15 @@ function TabBar({ pathname }: { pathname: string }) {
   return (
     <div
       style={{ viewTransitionName: "app-tabbar" }}
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 bg-linear-to-t from-canvas from-25% to-canvas/0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-10 md:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 h-[var(--tabbar-height)] border-t border-separator bg-surface pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.25rem,env(safe-area-inset-right))] md:hidden"
     >
-      <div className="pointer-events-auto mx-auto flex max-w-md items-center gap-2.5">
-        <nav
-          aria-label="Primary"
-          className="relative grid h-16 min-w-0 flex-1 grid-cols-5 rounded-full bg-surface p-1.5 shadow-[0_8px_28px_-6px_rgba(0,0,0,0.18)] dark:bg-group"
-        >
+      <div className="mx-auto flex h-[var(--tabbar-row)] max-w-lg items-stretch">
+        <nav aria-label="Primary" className="relative grid min-w-0 flex-[5] grid-cols-5">
           <SlidingIndicator
             count={NAV_ITEMS.length}
             index={activeIndex}
-            insetClassName="inset-y-1.5 left-1.5"
-            paddingRem={0.375}
-            className="rounded-full bg-fill"
+            insetClassName="left-0 top-1.5"
+            className="flex h-8 justify-center before:h-full before:w-13 before:rounded-full before:bg-fill"
           />
           {NAV_ITEMS.map(({ href, label, icon: Glyph, text }) => {
             const active = isActive(href, pathname);
@@ -159,22 +155,20 @@ function TabBar({ pathname }: { pathname: string }) {
               <Link
                 key={href}
                 href={href}
-                aria-label={label}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "group relative z-10 flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-full transition-colors duration-200",
+                  "group relative z-10 flex min-w-0 touch-manipulation select-none flex-col items-center rounded-xl pt-1.5 transition-colors duration-200 focus-visible:-outline-offset-2",
                   active ? text : "text-secondary hover:text-label"
                 )}
               >
-                <Glyph
-                  weight="fill"
-                  className={cn(
-                    "size-6 transition-transform duration-200 ease-ios group-active:scale-90",
-                    active ? "scale-105" : "scale-100"
-                  )}
-                  aria-hidden="true"
-                />
-                <span className="text-[0.625rem] font-semibold leading-3 max-[359px]:hidden">
+                <span className="flex h-8 items-center justify-center">
+                  <Glyph
+                    weight="fill"
+                    className="size-6 transition-transform duration-150 ease-ios group-active:scale-90"
+                    aria-hidden="true"
+                  />
+                </span>
+                <span className="mt-0.5 text-tab font-semibold max-[359px]:text-[0.625rem]">
                   {label}
                 </span>
               </Link>
@@ -185,9 +179,11 @@ function TabBar({ pathname }: { pathname: string }) {
           type="button"
           onClick={() => openLog(domainOf(pathname) ?? "menu")}
           aria-label="Log"
-          className="flex size-16 shrink-0 items-center justify-center rounded-full bg-label text-inverse shadow-[0_8px_28px_-6px_rgba(0,0,0,0.3)] transition duration-150 ease-ios hover:opacity-90 active:scale-90"
+          className="group flex min-w-0 flex-1 touch-manipulation items-center justify-center rounded-xl focus-visible:-outline-offset-2"
         >
-          <Plus weight="bold" className="size-7" aria-hidden="true" />
+          <span className="flex size-11 items-center justify-center rounded-full bg-label text-inverse transition duration-150 ease-ios group-hover:opacity-90 group-active:scale-90">
+            <Plus weight="bold" className="size-5.5" aria-hidden="true" />
+          </span>
         </button>
       </div>
     </div>
@@ -199,7 +195,7 @@ function Shell({ user, children }: { user: ShellUser; children: ReactNode }) {
   return (
     <>
       <Sidebar user={user} pathname={pathname} />
-      <main className="pb-32 pt-[env(safe-area-inset-top)] md:pb-12 md:pl-60">
+      <main className="pb-[calc(var(--tabbar-height)+1.5rem)] pt-[env(safe-area-inset-top)] md:pb-12 md:pl-60">
         <div className="mx-auto max-w-[68rem] px-4 pt-5 sm:px-6 md:pt-8 lg:px-10">
           {children}
         </div>

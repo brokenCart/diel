@@ -56,7 +56,7 @@ export function Toast() {
     <div
       role="status"
       style={{ viewTransitionName: "app-toast" }}
-      className="pointer-events-none fixed inset-x-4 bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4.75rem)] z-40 flex justify-center md:bottom-8 md:left-[14.5rem]"
+      className="pointer-events-none fixed inset-x-4 bottom-[calc(var(--tabbar-height)+0.75rem)] z-40 flex justify-center md:bottom-8 md:left-[14.5rem]"
     >
       {displayed ? (
         <div
