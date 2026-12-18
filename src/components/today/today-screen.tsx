@@ -1,0 +1,363 @@
+"use client";
+
+import Link from "next/link";
+import type { ReactNode } from "react";
+import {
+  displayVolumeValue,
+  formatDuration,
+  formatNumber,
+  formatVolume,
+  volumeUnit,
+} from "@/lib/health/units";
+import type { DashboardResponseDto } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { useDay } from "@/components/day/day-provider";
+import { dayEntries, formatTime } from "@/components/day/entries";
+import { EntryList } from "@/components/day/entry-list";
+import { Screen } from "@/components/day/screen";
+import { MacroRing, macroStats } from "@/components/food/macros";
+import { useLog } from "@/components/log/log-provider";
+import { useQuickLog } from "@/components/log/use-quick-log";
+import { NightSky, SleepSpan } from "@/components/sleep/night";
+import { Figure, withSmallUnits } from "@/components/ui/figure";
+import {
+  CaretRight,
+  DOMAIN_ORDER,
+  DOMAINS,
+  Fire,
+  Plus,
+  type Domain,
+} from "@/components/ui/icons";
+import { domainRings, ratioOf, Rings } from "@/components/ui/rings";
+import { Tank } from "@/components/water/tank";
+
+function DayRings({ data }: { data: DashboardResponseDto }) {
+  const { unitSystem } = useDay();
+  const { water, food, exercise, sleep } = data.summary;
+
+  const figures: Record<
+    Domain,
+    { value: number; goal: string; format: (v: number) => string; ratio: number }
+  > = {
+    water: {
+      value: displayVolumeValue(water.effectiveMl, unitSystem),
+      format: (v) => formatNumber(Math.round(v)),
+      goal: formatVolume(water.effectiveGoalMl, unitSystem),
+      ratio: ratioOf(water.effectiveMl, water.effectiveGoalMl),
+    },
+    food: {
+      value: food.totalCalories,
+      format: (v) => formatNumber(Math.round(v)),
+      goal: `${formatNumber(food.calorieGoalKcal)} kcal`,
+      ratio: ratioOf(food.totalCalories, food.calorieGoalKcal),
+    },
+    exercise: {
+      value: exercise.totalMinutes,
+      format: formatDuration,
+      goal: formatDuration(exercise.goalMinutes),
+      ratio: ratioOf(exercise.totalMinutes, exercise.goalMinutes),
+    },
+    sleep: {
+      value: sleep.mainSleepMinutes,
+      format: formatDuration,
+      goal: formatDuration(sleep.goalMinutes),
+      ratio: ratioOf(sleep.mainSleepMinutes, sleep.goalMinutes),
+    },
+  };
+
+  return (
+    <section
+      aria-label="Progress"
+      className="grid grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)] items-center gap-5 rounded-card bg-surface p-5 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-8 sm:p-7 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10 lg:p-8 max-[359px]:grid-cols-1 max-[359px]:justify-items-center"
+    >
+      <Rings
+        size={200}
+        stroke={17}
+        gap={3}
+        animate
+        className="w-full max-w-56"
+        rings={domainRings({
+          water: figures.water.ratio,
+          food: figures.food.ratio,
+          exercise: figures.exercise.ratio,
+          sleep: figures.sleep.ratio,
+        })}
+      />
+      <ul className="grid w-full gap-y-2.5 sm:gap-y-4 lg:grid-cols-2 lg:gap-x-6 lg:gap-y-7">
+        {DOMAIN_ORDER.map((domain) => {
+          const figure = figures[domain];
+          return (
+            <li key={domain}>
+              <Link href={DOMAINS[domain].href} className="block rounded-lg">
+                <span className="block text-foot font-semibold sm:text-sub">
+                  {DOMAINS[domain].label}
+                </span>
+                <span className="block whitespace-nowrap">
+                  <span
+                    className={cn(
+                      "text-title font-bold sm:text-figure lg:text-large",
+                      DOMAINS[domain].text
+                    )}
+                  >
+                    <Figure value={figure.value} format={figure.format} />
+                  </span>
+                  <span className="text-foot font-medium tabular-nums text-secondary sm:text-sub">
+                    {" / "}
+                    {figure.goal}
+                  </span>
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** Tile title that makes the whole tile a link. Put other controls above it with z-10. */
+function TileLink({
+  domain,
+  children,
+  className,
+}: {
+  domain: Domain;
+  children?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <h2 className={cn("text-headline font-semibold", className)}>
+      <Link
+        href={DOMAINS[domain].href}
+        className="flex items-center justify-between gap-2 outline-none after:absolute after:inset-0 after:rounded-card focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-sky-500"
+      >
+        {children ?? DOMAINS[domain].label}
+        <CaretRight weight="bold" className="size-4 opacity-60" aria-hidden="true" />
+      </Link>
+    </h2>
+  );
+}
+
+function FoodTile({ data }: { data: DashboardResponseDto }) {
+  const { food } = data.summary;
+  const left = food.calorieGoalKcal - food.totalCalories;
+  return (
+    <section className="relative col-span-2 flex flex-col justify-between gap-5 rounded-card bg-surface p-5">
+      <TileLink domain="food" />
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <p className="text-[3.25rem] font-bold leading-none tracking-[-0.04em]">
+            <Figure
+              value={Math.abs(left)}
+              format={(v) => formatNumber(Math.round(v))}
+            />
+          </p>
+          <p className="mt-1 text-sub font-medium text-secondary">
+            {left < 0 ? "Calories over" : "Calories left"}
+          </p>
+        </div>
+        <Rings
+          size={96}
+          stroke={10}
+          className="w-24"
+          rings={domainRings({
+            water: 0,
+            food: ratioOf(food.totalCalories, food.calorieGoalKcal),
+            exercise: 0,
+            sleep: 0,
+          }).filter((ring) => ring.id === "food")}
+        >
+          <Fire weight="fill" className="size-8 text-food" aria-hidden="true" />
+        </Rings>
+      </div>
+      <ul className="flex justify-between gap-2 sm:pr-4">
+        {macroStats(food).map((macro) => (
+          <li key={macro.id} className="flex items-center gap-2">
+            <MacroRing macro={macro} className="w-8 max-[359px]:hidden" />
+            <span>
+              <span className="block text-headline font-bold tabular-nums">
+                {macro.amount}
+              </span>
+              <span className="block text-cap font-medium text-secondary">
+                {macro.caption}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function WaterTile({ data }: { data: DashboardResponseDto }) {
+  const { unitSystem } = useDay();
+  const { busy, logPreset } = useQuickLog();
+  const { water } = data.summary;
+  return (
+    <Tank
+      ratio={ratioOf(water.effectiveMl, water.effectiveGoalMl)}
+      className="flex min-h-60 flex-col p-5"
+    >
+      <TileLink domain="water" />
+      <p className="mt-2 text-figure font-bold">
+        <Figure
+          value={displayVolumeValue(water.effectiveMl, unitSystem)}
+          format={(v) => formatNumber(Math.round(v))}
+        />
+      </p>
+      <p className="text-foot font-medium tabular-nums">
+        of {formatVolume(water.effectiveGoalMl, unitSystem)}
+      </p>
+      <div className="mt-auto flex flex-col gap-2">
+        {data.presets.slice(0, 2).map((preset) => (
+          <button
+            key={preset.id}
+            type="button"
+            disabled={busy}
+            onClick={() => logPreset(preset)}
+            aria-label={`Log ${preset.label}, ${formatVolume(preset.amountMl, unitSystem)}`}
+            className="relative z-10 flex h-10 items-center justify-center gap-1.5 rounded-full bg-white text-sub font-semibold tabular-nums text-sky-950 transition-transform duration-150 active:scale-95"
+          >
+            <Plus weight="bold" className="size-3.5" aria-hidden="true" />
+            {formatNumber(displayVolumeValue(preset.amountMl, unitSystem))}{" "}
+            {volumeUnit(unitSystem)}
+          </button>
+        ))}
+      </div>
+    </Tank>
+  );
+}
+
+function SleepTile({ data }: { data: DashboardResponseDto }) {
+  const { openLog } = useLog();
+  const { sleep } = data.summary;
+  const night = sleep.logs.find((log) => !log.isNap) ?? sleep.logs[0];
+  return (
+    <NightSky className="flex min-h-60 flex-col p-5">
+      <TileLink domain="sleep" />
+      {night ? (
+        <>
+          <p className="mt-2 text-figure font-bold">
+            <Figure
+              value={sleep.mainSleepMinutes || sleep.napMinutes}
+              format={formatDuration}
+            />
+          </p>
+          <p className="text-foot font-medium text-indigo-100">
+            {night.isNap ? "Nap" : `Woke ${formatTime(night.wakeTime)}`}
+          </p>
+          <div className="mt-auto">
+            <SleepSpan log={night} compact />
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="mt-2 text-sub font-medium text-indigo-100">Not logged</p>
+          <button
+            type="button"
+            onClick={() => openLog("sleep")}
+            className="relative z-10 mt-auto flex h-10 items-center justify-center gap-1.5 rounded-full bg-white text-sub font-semibold text-indigo-950 transition-transform duration-150 active:scale-95"
+          >
+            <Plus weight="bold" className="size-3.5" aria-hidden="true" />
+            Log sleep
+          </button>
+        </>
+      )}
+    </NightSky>
+  );
+}
+
+const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
+
+function ExerciseTile({ data }: { data: DashboardResponseDto }) {
+  const { exercise } = data.summary;
+  const max = Math.max(
+    data.preferences.exerciseGoalMinutes,
+    ...data.week.map((day) => day.exerciseMinutes)
+  );
+  const weekMinutes = data.week.reduce((sum, day) => sum + day.exerciseMinutes, 0);
+  return (
+    <section className="relative col-span-2 flex flex-col gap-4 rounded-card bg-surface p-5">
+      <TileLink domain="exercise" />
+      <div className="grid flex-1 grid-cols-[auto_minmax(0,1fr)] gap-6 sm:gap-10">
+        <dl className="flex flex-col justify-between gap-3">
+          <div>
+            <dd className="text-figure font-bold text-exercise">
+              <Figure value={exercise.totalMinutes} format={formatDuration} />
+            </dd>
+            <dt className="text-foot font-medium text-secondary">
+              {exercise.totalCaloriesBurned > 0
+                ? `${formatNumber(exercise.totalCaloriesBurned)} kcal burned`
+                : "Active time"}
+            </dt>
+          </div>
+          <div>
+            <dd className="text-title font-bold tabular-nums">
+              {withSmallUnits(formatDuration(weekMinutes))}
+            </dd>
+            <dt className="text-foot font-medium text-secondary">This week</dt>
+          </div>
+        </dl>
+        <div aria-hidden="true" className="flex min-h-28 flex-col gap-2">
+          <div className="grid flex-1 grid-cols-7 items-end gap-2">
+            {data.week.map((day) => (
+              <span
+                key={day.date}
+                className={cn(
+                  "rounded-md transition-[height] duration-500 ease-ios",
+                  day.exerciseMinutes === 0
+                    ? "bg-fill"
+                    : day.date === data.date
+                      ? "bg-orange-500"
+                      : "bg-orange-500/35"
+                )}
+                style={{
+                  height: `max(0.375rem, ${(day.exerciseMinutes / max) * 100}%)`,
+                }}
+              />
+            ))}
+          </div>
+          <div className="grid grid-cols-7 gap-2 text-center text-cap font-semibold text-secondary">
+            {data.week.map((day, index) => (
+              <span
+                key={day.date}
+                className={day.date === data.date ? "text-label" : ""}
+              >
+                {WEEKDAYS[index]}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function TodayScreen() {
+  const { unitSystem } = useDay();
+  const { openLog } = useLog();
+  return (
+    <Screen>
+      {(data) => (
+        <div className="space-y-3 lg:space-y-4">
+          <DayRings data={data} />
+          <div className="grid grid-cols-1 items-start gap-x-4 gap-y-6 lg:grid-cols-2">
+            <div className="grid grid-cols-2 gap-3 lg:gap-4">
+              <FoodTile data={data} />
+              <WaterTile data={data} />
+              <SleepTile data={data} />
+              <ExerciseTile data={data} />
+            </div>
+            <EntryList
+              title="Logged"
+              entries={dayEntries(data, unitSystem)}
+              emptyText="Nothing logged"
+              addLabel="Log"
+              onAdd={() => openLog("menu")}
+            />
+          </div>
+        </div>
+      )}
+    </Screen>
+  );
+}

@@ -10,14 +10,14 @@ export const SLEEP_TAGS = [
 ] as const;
 
 export const SLEEP_TAG_LABELS: Record<string, string> = {
-  caffeine: "Late Caffeine",
-  late_meal: "Late Meal",
-  screen_time: "Screen Time",
-  stress: "High Stress",
+  caffeine: "Late caffeine",
+  late_meal: "Late meal",
+  screen_time: "Screen time",
+  stress: "High stress",
   workout: "Workout",
   alcohol: "Alcohol",
   meditation: "Meditation",
-  cool_room: "Cool Room",
+  cool_room: "Cool room",
 };
 
 export function computeSleepDurationMinutes(bedtime: Date, wakeTime: Date): number {

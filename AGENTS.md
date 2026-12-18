@@ -61,7 +61,7 @@ For the full 5-phase architecture (Phase 2 Nutrition Search & Analytics, Phase 3
    - Always `await params`, `await searchParams`, `await headers()`, and `await cookies()`.
 6. **Tailwind CSS v4 Dark Mode**:
    - Preserve `@custom-variant dark (&:where(.dark, .dark *));` in `src/app/globals.css` so `next-themes` (`attribute="class"`) toggles dark mode reliably.
-   - Do not use `next/font/google` in `src/app/layout.tsx` unless offline build fallback is verified; the current system font stack guarantees offline builds succeed.
+   - Do not use `next/font/google` in `src/app/layout.tsx` unless offline build fallback is verified; Inter is self-hosted from `src/app/fonts/` with `next/font/local`, so offline builds succeed.
 7. **Domain Math & Security**:
    - Hydration: use `computeEffectiveMl` and `computeDynamicWaterGoal` from `src/lib/health/hydration.ts`.
    - Sleep: attribute sessions to the wake-up local date (`sleepDate`) via `getSleepAttributionDate`, and distinguish naps (`isNap: true`).

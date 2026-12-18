@@ -1,0 +1,211 @@
+"use client";
+
+import { useState } from "react";
+import { messageOf, sendJson } from "@/lib/api-client";
+import { formatNumber } from "@/lib/health/units";
+import type { DashboardResponseDto, FavoriteMealDto } from "@/lib/types";
+import { MEAL_TYPES } from "@/lib/validators/food";
+import { useDay } from "@/components/day/day-provider";
+import { capitalize, foodEntry } from "@/components/day/entries";
+import { EntryList } from "@/components/day/entry-list";
+import { Screen } from "@/components/day/screen";
+import { Streak } from "@/components/day/streak";
+import { WeekBars } from "@/components/day/week-bars";
+import { useLog } from "@/components/log/log-provider";
+import { useQuickLog } from "@/components/log/use-quick-log";
+import { Figure } from "@/components/ui/figure";
+import { Fire, IconTile, MEAL_ICONS, Minus, Plus } from "@/components/ui/icons";
+import { ratioOf, Rings } from "@/components/ui/rings";
+import { MacroRing, macroStats } from "./macros";
+
+function CaloriesHero({ data }: { data: DashboardResponseDto }) {
+  const { food } = data.summary;
+  const left = food.calorieGoalKcal - food.totalCalories;
+  return (
+    <section
+      aria-label="Calories"
+      className="flex flex-col items-center justify-center gap-5 rounded-card bg-surface p-6"
+    >
+      <Rings
+        size={240}
+        stroke={20}
+        animate
+        className="w-60"
+        rings={[
+          {
+            id: "food",
+            ratio: ratioOf(food.totalCalories, food.calorieGoalKcal),
+            className: "text-emerald-500",
+          },
+        ]}
+      >
+        <Fire weight="fill" className="mb-1 size-7 text-food" aria-hidden="true" />
+        <p className="text-[3.25rem] font-bold leading-none tracking-[-0.04em]">
+          <Figure value={Math.abs(left)} format={(v) => formatNumber(Math.round(v))} />
+        </p>
+        <p className="mt-1.5 text-sub font-medium text-secondary">
+          {left < 0 ? "Calories over" : "Calories left"}
+        </p>
+      </Rings>
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        <p className="text-sub font-medium tabular-nums text-secondary">
+          {formatNumber(food.totalCalories)} of {formatNumber(food.calorieGoalKcal)} kcal
+          eaten
+        </p>
+        <Streak days={data.streaks.food} />
+      </div>
+    </section>
+  );
+}
+
+function MacroTiles({ data }: { data: DashboardResponseDto }) {
+  return (
+    <ul className="grid grid-cols-3 gap-3 lg:gap-4">
+      {macroStats(data.summary.food).map((macro) => (
+        <li
+          key={macro.id}
+          className="flex flex-col gap-4 rounded-card bg-surface p-4 max-[359px]:p-3"
+        >
+          <MacroRing macro={macro} className="w-13" />
+          <div>
+            <p className="text-title font-bold tabular-nums">{macro.amount}</p>
+            <p className="text-foot font-medium text-secondary">{macro.caption}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Favorites({ favorites }: { favorites: FavoriteMealDto[] }) {
+  const { refresh, notifyError } = useDay();
+  const { busy, logFavorite } = useQuickLog();
+  const [editing, setEditing] = useState(false);
+
+  async function removeFavorite(meal: FavoriteMealDto) {
+    try {
+      await sendJson(
+        `/api/food/favorites?id=${meal.id}`,
+        "DELETE",
+        "Could not remove favorite"
+      );
+      await refresh();
+    } catch (err) {
+      notifyError(messageOf(err, "Could not remove favorite"));
+    }
+  }
+
+  return (
+    <section>
+      <div className="mb-2.5 flex items-center justify-between px-1">
+        <h2 className="text-title font-bold">Favorites</h2>
+        <button
+          type="button"
+          onClick={() => setEditing((v) => !v)}
+          className="-mr-2 rounded-full px-3 py-1.5 text-sub font-semibold text-secondary"
+        >
+          {editing ? "Done" : "Edit"}
+        </button>
+      </div>
+      <ul className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto scroll-px-4 px-4 sm:mx-0 sm:px-0">
+        {favorites.map((meal) => (
+          <li key={meal.id} className="w-44 shrink-0 snap-start">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => (editing ? removeFavorite(meal) : logFavorite(meal))}
+              aria-label={`${editing ? "Remove" : "Log"} ${meal.name}, ${formatNumber(meal.calories)} kcal`}
+              className="flex h-full w-full flex-col justify-between gap-4 rounded-card bg-surface p-4 max-[359px]:p-3 text-left transition-transform duration-150 active:scale-[0.97]"
+            >
+              <span className="flex w-full items-start justify-between">
+                <IconTile domain="food" icon={MEAL_ICONS[meal.mealType]} />
+                <span
+                  aria-hidden="true"
+                  className={
+                    editing
+                      ? "flex size-7 items-center justify-center rounded-full bg-red-500 text-white"
+                      : "flex size-7 items-center justify-center rounded-full bg-fill"
+                  }
+                >
+                  {editing ? (
+                    <Minus weight="bold" className="size-3.5" />
+                  ) : (
+                    <Plus weight="bold" className="size-3.5" />
+                  )}
+                </span>
+              </span>
+              <span>
+                <span className="line-clamp-2 text-sub font-semibold">{meal.name}</span>
+                <span className="mt-0.5 block text-foot tabular-nums text-secondary">
+                  {formatNumber(meal.calories)} kcal
+                </span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function FoodScreen() {
+  const { favorites } = useDay();
+  const { openLog } = useLog();
+  return (
+    <Screen title="Food" domain="food">
+      {(data) => {
+        const { logs } = data.summary.food;
+        const meals = MEAL_TYPES.map((meal) => ({
+          meal,
+          entries: logs.filter((log) => log.mealType === meal),
+        })).filter(({ entries }) => entries.length > 0);
+        return (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
+              <CaloriesHero data={data} />
+              <div className="flex flex-col gap-3 lg:gap-4">
+                <MacroTiles data={data} />
+                <WeekBars
+                  domain="food"
+                  className="flex-1"
+                  values={data.week.map((day) => ({
+                    date: day.date,
+                    value: day.calories,
+                  }))}
+                  goal={data.summary.food.calorieGoalKcal}
+                  format={(v) => `${formatNumber(Math.round(v))} kcal`}
+                />
+              </div>
+            </div>
+            {favorites.length > 0 ? <Favorites favorites={favorites} /> : null}
+            {meals.length === 0 ? (
+              <EntryList
+                title="Meals"
+                entries={[]}
+                emptyText="No meals logged"
+                addLabel="Log meal"
+                onAdd={() => openLog("food")}
+              />
+            ) : (
+              <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2 lg:gap-x-4">
+                {meals.map(({ meal, entries }) => (
+                  <EntryList
+                    key={meal}
+                    title={capitalize(meal)}
+                    summary={`${formatNumber(
+                      entries.reduce((sum, log) => sum + log.calories, 0)
+                    )} kcal`}
+                    entries={entries.map((log) => foodEntry(log, false))}
+                    emptyText=""
+                    addLabel="Log meal"
+                    onAdd={() => openLog("food", { meal })}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      }}
+    </Screen>
+  );
+}

@@ -1,5 +1,5 @@
-import { DashboardClient } from "@/components/dashboard/dashboard-client";
+import { TodayScreen } from "@/components/today/today-screen";
 
-export default function DashboardPage() {
-  return <DashboardClient />;
+export default function TodayPage() {
+  return <TodayScreen />;
 }

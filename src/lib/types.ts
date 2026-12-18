@@ -107,6 +107,15 @@ export interface SleepLogDto {
   notes: string | null;
 }
 
+export interface WeekDayDto {
+  date: string;
+  waterMl: number;
+  waterGoalMl: number;
+  calories: number;
+  exerciseMinutes: number;
+  sleepMinutes: number;
+}
+
 export interface TimelineItemDto {
   id: string;
   domain: "water" | "food" | "exercise" | "sleep";
@@ -162,5 +171,6 @@ export interface DashboardResponseDto {
     exercise: number;
     sleep: number;
   };
+  week: WeekDayDto[];
   timeline: TimelineItemDto[];
 }

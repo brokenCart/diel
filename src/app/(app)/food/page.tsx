@@ -1,5 +1,5 @@
-import { FoodClient } from "@/components/food/food-client";
+import { FoodScreen } from "@/components/food/food-screen";
 
 export default function FoodPage() {
-  return <FoodClient />;
+  return <FoodScreen />;
 }

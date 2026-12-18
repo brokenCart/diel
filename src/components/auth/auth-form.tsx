@@ -2,14 +2,42 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { Activity, Droplets, Moon, Utensils } from "lucide-react";
+import { useState, type ComponentProps, type FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
 import type { EnabledOAuthProviders } from "@/lib/auth";
+import { cn } from "@/lib/utils";
+import { ErrorNote } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Input, Label } from "@/components/ui/input";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { Eye, EyeSlash } from "@/components/ui/icons";
+import { domainRings, Rings } from "@/components/ui/rings";
+
+const LOGO_RINGS = domainRings({ water: 0.8, food: 0.72, exercise: 0.64, sleep: 0.56 });
+
+const PROVIDER_LABELS = { google: "Google", github: "GitHub" } as const;
+type Provider = keyof typeof PROVIDER_LABELS;
+
+function AuthField({
+  id,
+  label,
+  className,
+  ...props
+}: ComponentProps<"input"> & { id: string; label: string }) {
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block px-1 text-sub font-semibold">
+        {label}
+      </label>
+      <input
+        id={id}
+        className={cn(
+          "h-13 w-full rounded-2xl bg-surface px-4 text-headline outline-offset-0 placeholder:text-secondary focus-visible:outline-2 focus-visible:outline-sky-500",
+          className
+        )}
+        {...props}
+      />
+    </div>
+  );
+}
 
 export function AuthForm({
   mode,
@@ -22,193 +50,162 @@ export function AuthForm({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [pending, setPending] = useState<"email" | Provider | null>(null);
 
   const isRegister = mode === "register";
-  const hasOAuth = oauthProviders.google || oauthProviders.github;
+  const providers = (["google", "github"] as const).filter((p) => oauthProviders[p]);
+  const submitLabel = isRegister ? "Create account" : "Sign in";
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    setLoading(true);
-
+    setPending("email");
     try {
-      if (isRegister) {
-        const res = await authClient.signUp.email({
-          name: name.trim(),
-          email: email.trim(),
-          password,
-        });
-        if (res.error) {
-          setError(res.error.message || "Could not create account.");
-          setLoading(false);
-          return;
-        }
-      } else {
-        const res = await authClient.signIn.email({
-          email: email.trim(),
-          password,
-        });
-        if (res.error) {
-          setError(res.error.message || "Invalid email or password.");
-          setLoading(false);
-          return;
-        }
+      const { error: authError } = isRegister
+        ? await authClient.signUp.email({
+            name: name.trim(),
+            email: email.trim(),
+            password,
+          })
+        : await authClient.signIn.email({ email: email.trim(), password });
+      if (authError) {
+        setError(
+          authError.message ||
+            (isRegister ? "Could not create account" : "Wrong email or password")
+        );
+        setPending(null);
+        return;
       }
-
       router.push("/");
       router.refresh();
     } catch {
-      setError("Network or server error. Ensure PostgreSQL is running.");
-      setLoading(false);
+      setError("Could not reach the server. Try again.");
+      setPending(null);
     }
   }
 
-  async function handleSocial(provider: "google" | "github") {
+  async function handleSocial(provider: Provider) {
     setError(null);
-    await authClient.signIn.social({
-      provider,
-      callbackURL: "/",
-    });
+    setPending(provider);
+    try {
+      await authClient.signIn.social({ provider, callbackURL: "/" });
+    } catch {
+      setError("Could not start sign in");
+      setPending(null);
+    }
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 py-10 dark:bg-zinc-950">
-      <div className="absolute right-4 top-4">
-        <ThemeToggle />
-      </div>
+    <main className="flex min-h-dvh flex-col items-center justify-center px-6 py-12">
+      <div className="w-full max-w-sm">
+        <Rings
+          rings={LOGO_RINGS}
+          size={120}
+          stroke={10.5}
+          gap={2}
+          animate
+          className="mx-auto w-28"
+        />
+        <h1 className="mt-7 text-center text-large font-bold">
+          {isRegister ? "Create your account" : "Sign in to Diel"}
+        </h1>
+        <p className="mt-1.5 text-center text-headline text-secondary">
+          Water, food, exercise, and sleep.
+        </p>
 
-      <div className="w-full max-w-md space-y-6">
-        <div className="flex flex-col items-center text-center">
-          <div className="mb-3 flex items-center gap-1.5 rounded-2xl border border-zinc-200 bg-white px-3.5 py-2 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-            <Droplets className="h-4 w-4 text-sky-500" />
-            <Utensils className="h-4 w-4 text-emerald-500" />
-            <Activity className="h-4 w-4 text-orange-500" />
-            <Moon className="h-4 w-4 text-indigo-500" />
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight">Diel</h1>
-          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            {isRegister ? "Create an account" : "Sign in to Diel"}
-          </p>
-        </div>
-
-        <Card className="p-6">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {isRegister ? (
-              <div>
-                <Label htmlFor="name">Name</Label>
-                <Input
-                  id="name"
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Alex Morgan"
-                />
-              </div>
-            ) : null}
-
-            <div>
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-              />
-            </div>
-
-            <div>
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                type="password"
-                required
-                minLength={8}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimum 8 characters"
-              />
-            </div>
-
-            {error ? (
-              <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
-                {error}
-              </div>
-            ) : null}
-
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading
-                ? isRegister
-                  ? "Creating account..."
-                  : "Signing in..."
-                : isRegister
-                  ? "Create account"
-                  : "Sign in"}
-            </Button>
-          </form>
-
-          {hasOAuth ? (
-            <div className="mt-5 space-y-3">
-              <div className="relative flex items-center justify-center">
-                <span className="h-px w-full bg-zinc-200 dark:bg-zinc-800" />
-                <span className="bg-white px-2.5 text-xs text-zinc-400 dark:bg-zinc-900">
-                  or continue with
-                </span>
-                <span className="h-px w-full bg-zinc-200 dark:bg-zinc-800" />
-              </div>
-
-              <div className="grid gap-2 sm:grid-cols-2">
-                {oauthProviders.google ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => handleSocial("google")}
-                  >
-                    Google
-                  </Button>
-                ) : null}
-                {oauthProviders.github ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => handleSocial("github")}
-                  >
-                    GitHub
-                  </Button>
-                ) : null}
-              </div>
-            </div>
-          ) : null}
-        </Card>
-
-        <p className="text-center text-sm text-zinc-500 dark:text-zinc-400">
+        <form onSubmit={handleSubmit} className="mt-8 space-y-4">
           {isRegister ? (
-            <>
-              Already have an account?{" "}
-              <Link
-                href="/login"
-                className="font-medium text-zinc-900 underline-offset-4 hover:underline dark:text-zinc-100"
+            <AuthField
+              id="name"
+              label="Name"
+              autoComplete="name"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          ) : null}
+          <AuthField
+            id="email"
+            label="Email"
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <div className="relative">
+            <AuthField
+              id="password"
+              label="Password"
+              type={showPassword ? "text" : "password"}
+              autoComplete={isRegister ? "new-password" : "current-password"}
+              required
+              minLength={8}
+              placeholder={isRegister ? "At least 8 characters" : undefined}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="pr-14"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute bottom-1 right-1 flex size-11 items-center justify-center rounded-xl text-secondary"
+            >
+              {showPassword ? (
+                <EyeSlash weight="fill" className="size-5" aria-hidden="true" />
+              ) : (
+                <Eye weight="fill" className="size-5" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+
+          {error ? <ErrorNote>{error}</ErrorNote> : null}
+
+          <Button
+            type="submit"
+            size="lg"
+            disabled={pending !== null}
+            className="mt-2 w-full"
+          >
+            {pending === "email"
+              ? isRegister
+                ? "Creating account"
+                : "Signing in"
+              : submitLabel}
+          </Button>
+        </form>
+
+        {providers.length > 0 ? (
+          <div className="mt-3 grid gap-3">
+            {providers.map((provider) => (
+              <Button
+                key={provider}
+                variant="quiet"
+                size="lg"
+                disabled={pending !== null}
+                onClick={() => handleSocial(provider)}
               >
-                Sign in
-              </Link>
-            </>
-          ) : (
-            <>
-              New to Diel?{" "}
-              <Link
-                href="/register"
-                className="font-medium text-zinc-900 underline-offset-4 hover:underline dark:text-zinc-100"
-              >
-                Create an account
-              </Link>
-            </>
-          )}
+                {pending === provider
+                  ? "Redirecting"
+                  : `Continue with ${PROVIDER_LABELS[provider]}`}
+              </Button>
+            ))}
+          </div>
+        ) : null}
+
+        <p className="mt-7 text-center text-sub text-secondary">
+          {isRegister ? "Already have an account? " : "No account? "}
+          <Link
+            href={isRegister ? "/login" : "/register"}
+            className="rounded font-semibold text-label underline-offset-4 hover:underline"
+          >
+            {isRegister ? "Sign in" : "Create one"}
+          </Link>
         </p>
       </div>
-    </div>
+    </main>
   );
 }

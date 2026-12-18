@@ -11,10 +11,12 @@ import {
   addDays,
   getLocalDateStrFromTimestamp,
   getTodayDateStr,
+  getWeekDates,
   getUtcDayBounds,
 } from "@/lib/health/dates";
 import { computeDynamicWaterGoal } from "@/lib/health/hydration";
 import { computeDailyStreak } from "@/lib/health/streaks";
+import { formatDuration } from "@/lib/health/units";
 import { ensureUserPreferences, ensureWaterPresets } from "@/lib/user-defaults";
 
 export async function getDashboardData(
@@ -28,7 +30,11 @@ export async function getDashboardData(
 
   const todayStr = getTodayDateStr(tzOffsetMinutes);
   const streakWindowStartStr = addDays(todayStr, -60);
-  const { start: streakStart } = getUtcDayBounds(streakWindowStartStr, tzOffsetMinutes);
+  const weekDates = getWeekDates(dateStr);
+  // The selected week can predate the streak window when browsing history.
+  const historyStartStr =
+    weekDates[0] < streakWindowStartStr ? weekDates[0] : streakWindowStartStr;
+  const { start: historyStart } = getUtcDayBounds(historyStartStr, tzOffsetMinutes);
 
   const [
     dayWater,
@@ -97,19 +103,20 @@ export async function getDashboardData(
         and(
           eq(waterLogs.userId, userId),
           isNull(waterLogs.deletedAt),
-          gte(waterLogs.loggedAt, streakStart)
+          gte(waterLogs.loggedAt, historyStart)
         )
       ),
     db
       .select({
         loggedAt: foodLogs.loggedAt,
+        calories: foodLogs.calories,
       })
       .from(foodLogs)
       .where(
         and(
           eq(foodLogs.userId, userId),
           isNull(foodLogs.deletedAt),
-          gte(foodLogs.loggedAt, streakStart)
+          gte(foodLogs.loggedAt, historyStart)
         )
       ),
     db
@@ -122,7 +129,7 @@ export async function getDashboardData(
         and(
           eq(exerciseLogs.userId, userId),
           isNull(exerciseLogs.deletedAt),
-          gte(exerciseLogs.startedAt, streakStart)
+          gte(exerciseLogs.startedAt, historyStart)
         )
       ),
     db
@@ -136,7 +143,7 @@ export async function getDashboardData(
         and(
           eq(sleepLogs.userId, userId),
           isNull(sleepLogs.deletedAt),
-          gte(sleepLogs.sleepDate, streakWindowStartStr)
+          gte(sleepLogs.sleepDate, historyStartStr)
         )
       ),
   ]);
@@ -236,9 +243,12 @@ export async function getDashboardData(
     }
   }
 
-  const foodCompletedDays = new Set(
-    recentFood.map((r) => getLocalDateStrFromTimestamp(r.loggedAt, tzOffsetMinutes))
-  );
+  const caloriesByDay = new Map<string, number>();
+  for (const row of recentFood) {
+    const d = getLocalDateStrFromTimestamp(row.loggedAt, tzOffsetMinutes);
+    caloriesByDay.set(d, (caloriesByDay.get(d) ?? 0) + row.calories);
+  }
+  const foodCompletedDays = new Set(caloriesByDay.keys());
 
   const exerciseCompletedDays: string[] = [];
   for (const [d, mins] of exerciseByDay.entries()) {
@@ -269,6 +279,23 @@ export async function getDashboardData(
     exercise: computeDailyStreak(exerciseCompletedDays, todayStr),
     sleep: computeDailyStreak(sleepCompletedDays, todayStr),
   };
+
+  const week = weekDates.map((date) => {
+    const exerciseMinutes = exerciseByDay.get(date) ?? 0;
+    return {
+      date,
+      waterMl: waterByDay.get(date) ?? 0,
+      waterGoalMl: computeDynamicWaterGoal(
+        prefs.waterGoalMl,
+        exerciseMinutes,
+        prefs.dynamicHydrationEnabled,
+        prefs.hydrationMlPerExerciseMin
+      ).effectiveGoalMl,
+      calories: caloriesByDay.get(date) ?? 0,
+      exerciseMinutes,
+      sleepMinutes: sleepByDay.get(date) ?? 0,
+    };
+  });
 
   // Unified chronological timeline
   const timeline = [
@@ -302,8 +329,8 @@ export async function getDashboardData(
     ...daySleep.map((s) => ({
       id: s.id,
       domain: "sleep" as const,
-      title: s.isNap ? "Daytime Nap" : "Night Sleep",
-      subtitle: `${Math.floor(s.durationMinutes / 60)}h ${s.durationMinutes % 60}m • Quality ${s.qualityRating}/5`,
+      title: s.isNap ? "Daytime nap" : "Night sleep",
+      subtitle: `${formatDuration(s.durationMinutes)} • Quality ${s.qualityRating}/5`,
       timestamp: s.wakeTime.toISOString(),
       meta: { durationMinutes: s.durationMinutes, qualityRating: s.qualityRating },
     })),
@@ -349,6 +376,7 @@ export async function getDashboardData(
       },
     },
     streaks,
+    week,
     timeline,
   };
 }

@@ -1,5 +1,5 @@
-import { SettingsClient } from "@/components/settings/settings-client";
+import { SettingsScreen } from "@/components/settings/settings-screen";
 
 export default function SettingsPage() {
-  return <SettingsClient />;
+  return <SettingsScreen />;
 }

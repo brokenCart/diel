@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The dev badge sits on top of the tab bar. Build and runtime errors still show.
+  devIndicators: false,
   images: {
     unoptimized: true,
   },

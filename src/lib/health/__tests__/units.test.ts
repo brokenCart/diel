@@ -3,6 +3,7 @@ import {
   flOzToMl,
   formatDistance,
   formatDuration,
+  formatNumber,
   formatVolume,
   formatWeight,
   kgToLb,
@@ -39,6 +40,13 @@ describe("units conversions and formatting", () => {
     expect(formatWeight(75, "imperial")).toBe("165.3 lb");
     expect(formatDistance(10000, "metric")).toBe("10 km");
     expect(formatDistance(1609.344, "imperial")).toBe("1 mi");
+  });
+
+  it("groups thousands in displayed numbers", () => {
+    expect(formatNumber(950)).toBe("950");
+    expect(formatNumber(12500)).toBe("12,500");
+    expect(formatVolume(2500, "metric")).toBe("2,500 ml");
+    expect(formatVolume(30000, "imperial")).toBe("1,014.4 fl oz");
   });
 
   it("formats duration cleanly", () => {

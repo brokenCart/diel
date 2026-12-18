@@ -1,5 +1,5 @@
-import { WaterClient } from "@/components/water/water-client";
+import { WaterScreen } from "@/components/water/water-screen";
 
 export default function WaterPage() {
-  return <WaterClient />;
+  return <WaterScreen />;
 }

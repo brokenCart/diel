@@ -1,0 +1,112 @@
+"use client";
+
+import { addDays, formatReadableDate, getWeekDates } from "@/lib/health/dates";
+import type { UserPreferencesDto, WeekDayDto } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { CaretLeft, CaretRight, type Domain } from "@/components/ui/icons";
+import { domainRings, ratioOf, Rings } from "@/components/ui/rings";
+import { useDay } from "./day-provider";
+
+const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
+
+function dayRatios(
+  day: WeekDayDto | undefined,
+  prefs: UserPreferencesDto
+): Record<Domain, number> {
+  return {
+    water: day ? ratioOf(day.waterMl, day.waterGoalMl) : 0,
+    food: day ? ratioOf(day.calories, prefs.calorieGoalKcal) : 0,
+    exercise: day ? ratioOf(day.exerciseMinutes, prefs.exerciseGoalMinutes) : 0,
+    sleep: day ? ratioOf(day.sleepMinutes, prefs.sleepGoalMinutes) : 0,
+  };
+}
+
+/** Seven days of progress. Shows all four rings, or one domain's ring on its own screen. */
+export function WeekStrip({ domain }: { domain?: Domain }) {
+  const { dateStr, todayStr, setDate, data } = useDay();
+
+  if (!data) {
+    return <div className="h-[5.5rem] animate-pulse rounded-card bg-fill" />;
+  }
+
+  return (
+    <nav aria-label="Week" className="-mx-2 flex items-center sm:mx-0">
+      <button
+        type="button"
+        onClick={() => setDate(addDays(dateStr, -7))}
+        aria-label="Previous week"
+        className="flex h-16 w-6 shrink-0 items-center justify-center rounded-full text-secondary sm:w-10"
+      >
+        <CaretLeft weight="bold" className="size-4" aria-hidden="true" />
+      </button>
+      <ol className="grid flex-1 grid-cols-7">
+        {getWeekDates(dateStr).map((date, index) => {
+          const ratios = dayRatios(
+            data.week.find((d) => d.date === date),
+            data.preferences
+          );
+          const rings = domainRings(ratios);
+          const selected = date === dateStr;
+          const future = date > todayStr;
+          const dayNumber = Number(date.slice(8));
+          return (
+            <li key={date}>
+              <button
+                type="button"
+                onClick={() => setDate(date)}
+                aria-label={formatReadableDate(date)}
+                aria-current={selected ? "date" : undefined}
+                className={cn(
+                  "flex w-full flex-col items-center gap-1.5 rounded-[1.25rem] py-2 transition-[background-color,transform] duration-200 active:scale-95",
+                  selected ? "bg-surface" : "",
+                  future ? "opacity-45" : ""
+                )}
+              >
+                <span
+                  className={cn(
+                    "text-cap font-semibold",
+                    selected ? "text-label" : "text-secondary"
+                  )}
+                >
+                  {WEEKDAYS[index]}
+                </span>
+                {domain ? (
+                  <Rings
+                    size={36}
+                    stroke={3.5}
+                    className="w-9"
+                    rings={rings.filter((ring) => ring.id === domain)}
+                  >
+                    <span className="text-foot font-semibold tabular-nums">
+                      {dayNumber}
+                    </span>
+                  </Rings>
+                ) : (
+                  <>
+                    <Rings size={36} stroke={3.4} gap={0.8} rings={rings} className="w-8" />
+                    <span
+                      className={cn(
+                        "text-foot tabular-nums",
+                        selected ? "font-bold" : "font-medium text-secondary"
+                      )}
+                    >
+                      {dayNumber}
+                    </span>
+                  </>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      <button
+        type="button"
+        onClick={() => setDate(addDays(dateStr, 7))}
+        aria-label="Next week"
+        className="flex h-16 w-6 shrink-0 items-center justify-center rounded-full text-secondary sm:w-10"
+      >
+        <CaretRight weight="bold" className="size-4" aria-hidden="true" />
+      </button>
+    </nav>
+  );
+}

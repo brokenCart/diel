@@ -1,0 +1,112 @@
+"use client";
+
+import { formatReadableDate } from "@/lib/health/dates";
+import { cn } from "@/lib/utils";
+import { withSmallUnits } from "@/components/ui/figure";
+import { DOMAINS, type Domain } from "@/components/ui/icons";
+import { useDay } from "./day-provider";
+
+const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
+
+const barFaint: Record<Domain, string> = {
+  water: "bg-sky-500/30",
+  food: "bg-emerald-500/30",
+  exercise: "bg-orange-500/30",
+  sleep: "bg-indigo-500/30 dark:bg-indigo-400/35",
+};
+
+const barSolid: Record<Domain, string> = {
+  water: "bg-sky-500",
+  food: "bg-emerald-500",
+  exercise: "bg-orange-500",
+  sleep: "bg-indigo-500 dark:bg-indigo-400",
+};
+
+/** Week bar chart with the goal line and the average of logged days. */
+export function WeekBars({
+  domain,
+  values,
+  goal,
+  format,
+  className,
+}: {
+  domain: Domain;
+  values: { date: string; value: number }[];
+  goal: number;
+  format: (value: number) => string;
+  className?: string;
+}) {
+  const { dateStr, setDate } = useDay();
+  const logged = values.filter((day) => day.value > 0);
+  const average =
+    logged.length > 0
+      ? logged.reduce((sum, day) => sum + day.value, 0) / logged.length
+      : 0;
+  const max = Math.max(goal * 1.15, ...values.map((day) => day.value), 1);
+
+  return (
+    <section
+      aria-label="This week"
+      className={cn("flex flex-col rounded-card bg-surface p-5", className)}
+    >
+      <dl className="flex justify-between gap-4">
+        <div>
+          <dt className="text-sub font-semibold text-secondary">Daily average</dt>
+          <dd className={cn("text-figure font-bold tabular-nums max-[359px]:text-title", DOMAINS[domain].text)}>
+            {logged.length > 0 ? withSmallUnits(format(average)) : "No data"}
+          </dd>
+        </div>
+        <div className="text-right">
+          <dt className="text-sub font-semibold text-secondary">Goal</dt>
+          <dd className="text-figure font-bold tabular-nums max-[359px]:text-title">
+            {withSmallUnits(format(goal))}
+          </dd>
+        </div>
+      </dl>
+      <div className="relative mt-5 min-h-36 flex-1">
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 border-t-2 border-dotted border-secondary/50"
+          style={{ bottom: `${(goal / max) * 100}%` }}
+        />
+        <ol className="absolute inset-0 grid grid-cols-7 gap-2 sm:gap-3">
+          {values.map((day) => (
+            <li key={day.date} className="flex h-full items-end">
+              <button
+                type="button"
+                onClick={() => setDate(day.date)}
+                aria-label={`${formatReadableDate(day.date)}, ${format(day.value)}`}
+                aria-current={day.date === dateStr ? "date" : undefined}
+                className="flex h-full w-full items-end rounded-lg"
+              >
+                <span
+                  className={cn(
+                    "block w-full rounded-lg transition-[height,background-color] duration-500 ease-ios",
+                    day.value === 0
+                      ? "bg-fill"
+                      : day.date === dateStr
+                        ? barSolid[domain]
+                        : barFaint[domain]
+                  )}
+                  style={{
+                    height: `max(0.375rem, ${(day.value / max) * 100}%)`,
+                  }}
+                />
+              </button>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <div
+        aria-hidden="true"
+        className="mt-2 grid grid-cols-7 gap-2 text-center text-cap font-semibold text-secondary sm:gap-3"
+      >
+        {values.map((day, index) => (
+          <span key={day.date} className={day.date === dateStr ? "text-label" : ""}>
+            {WEEKDAYS[index]}
+          </span>
+        ))}
+      </div>
+    </section>
+  );
+}

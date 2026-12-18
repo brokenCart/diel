@@ -53,3 +53,18 @@ export function formatReadableDate(dateStr: string): string {
     timeZone: "UTC",
   }).format(date);
 }
+
+/** The seven dates, Sunday to Saturday, of the week containing `dateStr`. */
+export function getWeekDates(dateStr: string): string[] {
+  const weekday = new Date(`${dateStr}T00:00:00.000Z`).getUTCDay();
+  const sunday = addDays(dateStr, -weekday);
+  return Array.from({ length: 7 }, (_, i) => addDays(sunday, i));
+}
+
+/** "Today", "Yesterday", "Tomorrow", otherwise "Sat, Dec 12". */
+export function formatRelativeDay(dateStr: string, todayStr: string): string {
+  if (dateStr === todayStr) return "Today";
+  if (dateStr === addDays(todayStr, -1)) return "Yesterday";
+  if (dateStr === addDays(todayStr, 1)) return "Tomorrow";
+  return formatReadableDate(dateStr);
+}

@@ -1,0 +1,225 @@
+"use client";
+
+import { useState } from "react";
+import { addDays } from "@/lib/health/dates";
+import {
+  computeSleepDurationMinutes,
+  SLEEP_TAG_LABELS,
+  SLEEP_TAGS,
+} from "@/lib/health/sleep";
+import { formatDuration } from "@/lib/health/units";
+import { cn } from "@/lib/utils";
+import { useDay } from "@/components/day/day-provider";
+import { withSmallUnits } from "@/components/ui/figure";
+import { Chip, FieldRow, Group, Segmented } from "@/components/ui/form";
+import { CaretDown, Star } from "@/components/ui/icons";
+import { SheetForm } from "./sheet-form";
+
+type SessionKind = "night" | "nap";
+
+const SESSION_OPTIONS = [
+  { value: "night", label: "Night" },
+  { value: "nap", label: "Nap" },
+] as const;
+
+const DETAIL_FIELDS = [
+  { key: "deepMinutes", label: "Deep", unit: "min", max: 1440 },
+  { key: "lightMinutes", label: "Light", unit: "min", max: 1440 },
+  { key: "remMinutes", label: "REM", unit: "min", max: 1440 },
+  { key: "awakeMinutes", label: "Awake", unit: "min", max: 1440 },
+  { key: "latencyMinutes", label: "Time to fall asleep", unit: "min", max: 600 },
+  { key: "wakeUpsCount", label: "Wake-ups", unit: "", max: 100 },
+] as const;
+
+type DetailKey = (typeof DETAIL_FIELDS)[number]["key"];
+
+const QUALITY_LABELS = ["Very poor", "Poor", "Fair", "Good", "Very good"];
+
+function defaultTimes(kind: SessionKind, dateStr: string) {
+  return kind === "nap"
+    ? { bedtime: `${dateStr}T13:30`, wakeTime: `${dateStr}T14:00` }
+    : { bedtime: `${addDays(dateStr, -1)}T23:00`, wakeTime: `${dateStr}T07:00` };
+}
+
+export function SleepForm({ onDone }: { onDone: () => void }) {
+  const { createLog, dateStr } = useDay();
+  const [kind, setKind] = useState<SessionKind>("night");
+  const [times, setTimes] = useState(() => defaultTimes("night", dateStr));
+  const [quality, setQuality] = useState(4);
+  const [tags, setTags] = useState<string[]>([]);
+  const [showDetails, setShowDetails] = useState(false);
+  const [details, setDetails] = useState<Partial<Record<DetailKey, string>>>({});
+  const [notes, setNotes] = useState("");
+
+  const bedtime = new Date(times.bedtime);
+  const wakeTime = new Date(times.wakeTime);
+  const duration = computeSleepDurationMinutes(bedtime, wakeTime);
+
+  async function submit() {
+    if (Number.isNaN(bedtime.getTime()) || Number.isNaN(wakeTime.getTime())) {
+      throw new Error("Enter a bedtime and a wake time");
+    }
+    if (wakeTime <= bedtime) throw new Error("Wake time must be after bedtime");
+
+    const detailValues = Object.fromEntries(
+      DETAIL_FIELDS.map(({ key }) => [key, details[key] ? Number(details[key]) : null])
+    );
+    await createLog(
+      "sleep",
+      {
+        bedtime: bedtime.toISOString(),
+        wakeTime: wakeTime.toISOString(),
+        isNap: kind === "nap",
+        qualityRating: quality,
+        ...detailValues,
+        tags,
+        notes: notes.trim() || null,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+      },
+      `${formatDuration(duration)} ${kind === "nap" ? "nap" : "sleep"} logged`
+    );
+    onDone();
+  }
+
+  return (
+    <SheetForm submitLabel="Log sleep" onSubmit={submit}>
+      <Segmented
+        ariaLabel="Session"
+        options={SESSION_OPTIONS}
+        value={kind}
+        onChange={(next) => {
+          setKind(next);
+          setTimes(defaultTimes(next, dateStr));
+        }}
+      />
+      <div className="text-center" aria-live="polite">
+        {duration > 0 ? (
+          <p className="text-hero font-bold tabular-nums text-sleep">
+            {withSmallUnits(formatDuration(duration))}
+          </p>
+        ) : (
+          <p className="flex h-15 items-center justify-center text-headline font-semibold text-destructive">
+            Wake time must be after bedtime
+          </p>
+        )}
+      </div>
+      <Group>
+        <FieldRow
+          id="sleep-bedtime"
+          label="Bedtime"
+          type="datetime-local"
+          className="relative"
+          required
+          value={times.bedtime}
+          onChange={(e) => setTimes((prev) => ({ ...prev, bedtime: e.target.value }))}
+        />
+        <FieldRow
+          id="sleep-wake"
+          label="Wake time"
+          type="datetime-local"
+          className="relative"
+          required
+          value={times.wakeTime}
+          onChange={(e) => setTimes((prev) => ({ ...prev, wakeTime: e.target.value }))}
+        />
+      </Group>
+      <fieldset className="rounded-2xl bg-group px-4 py-3">
+        <legend className="sr-only">Quality</legend>
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-headline">Quality</span>
+          <span className="text-sub text-secondary">{QUALITY_LABELS[quality - 1]}</span>
+        </div>
+        <div className="mt-1 flex justify-between">
+          {QUALITY_LABELS.map((label, index) => (
+            <label
+              key={label}
+              className="rounded-full p-2 transition-transform active:scale-90 has-focus-visible:outline-2 has-focus-visible:outline-sky-500"
+            >
+              <input
+                type="radio"
+                name="sleep-quality"
+                className="sr-only"
+                value={index + 1}
+                checked={quality === index + 1}
+                onChange={() => setQuality(index + 1)}
+                aria-label={label}
+              />
+              <Star
+                weight="fill"
+                aria-hidden="true"
+                className={cn(
+                  "size-8 transition-colors",
+                  index < quality ? "text-sleep" : "text-fill"
+                )}
+              />
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div>
+        <h3 className="mb-2 px-1 text-headline font-semibold">Tags</h3>
+        <div className="flex flex-wrap gap-2">
+          {SLEEP_TAGS.map((tag) => (
+            <Chip
+              key={tag}
+              selected={tags.includes(tag)}
+              onClick={() =>
+                setTags((prev) =>
+                  prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+                )
+              }
+            >
+              {SLEEP_TAG_LABELS[tag]}
+            </Chip>
+          ))}
+        </div>
+      </div>
+      <Group>
+        <FieldRow
+          id="sleep-note"
+          label="Note"
+          placeholder="Optional"
+          maxLength={1000}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+        />
+        <button
+          type="button"
+          aria-expanded={showDetails}
+          onClick={() => setShowDetails((v) => !v)}
+          className="flex h-12 w-full items-center justify-between px-4 text-headline"
+        >
+          Sleep stages
+          <CaretDown
+            weight="bold"
+            aria-hidden="true"
+            className={cn(
+              "size-4 text-secondary transition-transform duration-200",
+              showDetails ? "rotate-180" : ""
+            )}
+          />
+        </button>
+        {showDetails
+          ? DETAIL_FIELDS.map((field) => (
+              <FieldRow
+                key={field.key}
+                id={`sleep-${field.key}`}
+                label={field.label}
+                unit={field.unit}
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={field.max}
+                step={1}
+                placeholder="0"
+                value={details[field.key] ?? ""}
+                onChange={(e) =>
+                  setDetails((prev) => ({ ...prev, [field.key]: e.target.value }))
+                }
+              />
+            ))
+          : null}
+      </Group>
+    </SheetForm>
+  );
+}

@@ -36,11 +36,28 @@ export function milesToMeters(miles: number): number {
   return Math.round(miles * METERS_PER_MILE);
 }
 
+export function volumeUnit(unitSystem: UnitSystem): string {
+  return unitSystem === "imperial" ? "fl oz" : "ml";
+}
+
+export function weightUnit(unitSystem: UnitSystem): string {
+  return unitSystem === "imperial" ? "lb" : "kg";
+}
+
+export function distanceUnit(unitSystem: UnitSystem): string {
+  return unitSystem === "imperial" ? "mi" : "km";
+}
+
+/** Groups thousands for display: 2500 becomes "2,500". */
+export function formatNumber(value: number): string {
+  return value.toLocaleString("en-US");
+}
+
 export function formatVolume(ml: number, unitSystem: UnitSystem): string {
   if (unitSystem === "imperial") {
-    return `${mlToFlOz(ml)} fl oz`;
+    return `${formatNumber(mlToFlOz(ml))} fl oz`;
   }
-  return `${Math.round(ml)} ml`;
+  return `${formatNumber(Math.round(ml))} ml`;
 }
 
 export function displayVolumeValue(ml: number, unitSystem: UnitSystem): number {

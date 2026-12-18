@@ -1,0 +1,188 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-18T12:22:33+00:00",
+  "title": "Design System: Diel",
+  "extensions": {
+    "colorMeta": {
+      "water": {
+        "role": "primary",
+        "displayName": "Water",
+        "canonical": "#006bb0",
+        "tonalRamp": [
+          "oklch(18% 0.05 240)",
+          "oklch(30% 0.1 240)",
+          "oklch(42% 0.14 240)",
+          "oklch(52% 0.17 240)",
+          "oklch(64% 0.17 240)",
+          "oklch(76% 0.12 240)",
+          "oklch(87% 0.07 240)",
+          "oklch(95% 0.03 240)"
+        ]
+      },
+      "food": {
+        "role": "primary",
+        "displayName": "Food",
+        "canonical": "#007850",
+        "tonalRamp": [
+          "oklch(18% 0.05 160)",
+          "oklch(30% 0.1 160)",
+          "oklch(42% 0.14 160)",
+          "oklch(52% 0.17 160)",
+          "oklch(64% 0.17 160)",
+          "oklch(76% 0.12 160)",
+          "oklch(87% 0.07 160)",
+          "oklch(95% 0.03 160)"
+        ]
+      },
+      "exercise": {
+        "role": "primary",
+        "displayName": "Exercise",
+        "canonical": "#c23b00",
+        "tonalRamp": [
+          "oklch(18% 0.05 40)",
+          "oklch(30% 0.1 40)",
+          "oklch(42% 0.14 40)",
+          "oklch(52% 0.17 40)",
+          "oklch(64% 0.17 40)",
+          "oklch(76% 0.12 40)",
+          "oklch(87% 0.07 40)",
+          "oklch(95% 0.03 40)"
+        ]
+      },
+      "sleep": {
+        "role": "primary",
+        "displayName": "Sleep",
+        "canonical": "#4f46e5",
+        "tonalRamp": [
+          "oklch(18% 0.05 277)",
+          "oklch(30% 0.1 277)",
+          "oklch(42% 0.14 277)",
+          "oklch(52% 0.17 277)",
+          "oklch(64% 0.17 277)",
+          "oklch(76% 0.12 277)",
+          "oklch(87% 0.07 277)",
+          "oklch(95% 0.03 277)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "hero": {
+        "displayName": "Hero",
+        "purpose": "The one number a screen or sheet is about."
+      },
+      "large": {
+        "displayName": "Large",
+        "purpose": "Screen titles."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Row titles, buttons, form rows."
+      }
+    },
+    "shadows": [
+      {
+        "name": "floating",
+        "value": "0 8px 28px -6px rgba(0,0,0,0.18)",
+        "purpose": "Tab bar, + button, toast."
+      },
+      {
+        "name": "thumb",
+        "value": "0 2px 8px rgba(0,0,0,0.12)",
+        "purpose": "Segmented control and switch thumbs."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-ios",
+        "value": "cubic-bezier(0.32, 0.72, 0, 1)",
+        "purpose": "Sheets, rings, bars, thumbs."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main action.",
+      "html": "<button class='ds-primary'>Log drink</button>",
+      "css": ".ds-primary{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:9999px;font:600 1.0625rem Inter,sans-serif;transition:transform .15s;background:#0a0a0c;color:#fff;height:3.25rem;padding:0 1.5rem}.ds-primary:active{transform:scale(.97)} .ds-primary:hover{opacity:.92} .ds-primary:focus-visible{outline:2px solid #0ea5e9;outline-offset:2px}"
+    },
+    {
+      "name": "Quiet button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Secondary action.",
+      "html": "<button class='ds-quiet'>Add set</button>",
+      "css": ".ds-quiet{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:9999px;font:600 1.0625rem Inter,sans-serif;transition:transform .15s;background:rgba(118,118,128,.12);color:#0a0a0c;height:2.5rem;padding:0 1rem}.ds-quiet:active{transform:scale(.97)} .ds-quiet:hover{opacity:.92} .ds-quiet:focus-visible{outline:2px solid #0ea5e9;outline-offset:2px}"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "description": "Picks one option or toggles a tag.",
+      "html": "<button class='ds-chip' aria-pressed='true'>Water</button>",
+      "css": ".ds-chip{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:9999px;font:600 1.0625rem Inter,sans-serif;transition:transform .15s;background:#0a0a0c;color:#fff;height:2.5rem;padding:0 1rem}.ds-chip:active{transform:scale(.97)} .ds-chip:hover{opacity:.92} .ds-chip:focus-visible{outline:2px solid #0ea5e9;outline-offset:2px}"
+    },
+    {
+      "name": "Form row",
+      "kind": "input",
+      "description": "Label left, value right, in a grouped list.",
+      "html": "<label class='ds-row'><span>Note</span><input placeholder='Optional'></label>",
+      "css": ".ds-row{display:flex;align-items:center;gap:.75rem;height:3rem;padding:0 1rem;border-radius:1rem;background:#fff;font:400 1.0625rem Inter,sans-serif}.ds-row input{flex:1;min-width:0;border:0;outline:0;background:none;text-align:right;font:inherit}.ds-row:focus-within{background:rgba(118,118,128,.12)}"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Borderless surface on canvas.",
+      "html": "<div class='ds-card'>800</div>",
+      "css": ".ds-card{background:#fff;color:#0a0a0c;border-radius:1.625rem;padding:1.25rem;font:700 1.75rem Inter,sans-serif}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The thing itself",
+    "overview": "Each screen has one subject, drawn as the thing it measures: water is a tank that fills, calories are a ring that closes, sleep is a night sky. The idiom is iOS: a gray ground, borderless surfaces, large bold numbers, filled icons. Logging happens in a sheet, never in a form that sits beside a list.",
+    "keyCharacteristics": [
+      "One large figure per screen, then its week, then its entries.",
+      "Four domain colors that own whole fields, on a neutral ground.",
+      "Black (or white, in dark mode) pills for actions.",
+      "Dark mode is true black with graphite surfaces."
+    ],
+    "rules": [
+      {
+        "name": "The Two Values Rule",
+        "body": "Text uses the token (`text-water`). Rings, bars, and icon tiles use the brighter Tailwind 500. Never set small text in the 500 value: it fails contrast in light mode.",
+        "section": "colors"
+      },
+      {
+        "name": "The Small Units Rule",
+        "body": "In large figures, units are set at 0.58em through `withSmallUnits`.",
+        "section": "typography"
+      }
+    ],
+    "dos": [
+      "Do open every form in a sheet.",
+      "Do keep water blue, food green, exercise orange, and sleep indigo everywhere.",
+      "Do offer Undo after logging."
+    ],
+    "donts": [
+      "Don't put borders on cards or nest a card in a card.",
+      "Don't use outline icons for domains. Use the filled Phosphor set in `ui/icons.tsx`.",
+      "Don't add a hero figure in any other color than its domain, label, or white on a solid field."
+    ]
+  }
+}

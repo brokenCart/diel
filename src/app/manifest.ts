@@ -8,8 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
       "Multi-domain health tracker for water intake, food, exercise, and sleep.",
     start_url: "/",
     display: "standalone",
-    background_color: "#f8fafc",
-    theme_color: "#0ea5e9",
+    background_color: "#f2f2f7",
+    theme_color: "#f2f2f7",
     icons: [
       {
         src: "/icons/icon-192.svg",
