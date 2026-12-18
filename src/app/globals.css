@@ -240,6 +240,12 @@
     --destructive: #d70015;
     --scrim: rgba(0, 0, 0, 0.4);
 
+    /* Phone tab bar. The labels sit just above the home indicator. */
+    --tabbar-row: 3.75rem;
+    --tabbar-height: calc(
+      var(--tabbar-row) + max(0.25rem, env(safe-area-inset-bottom) - 0.5rem)
+    );
+
     /* Motion spatial & timing tokens (collapsed automatically under reduced motion) */
     --motion-distance: 14px;
     --motion-slide-x: 20px;
