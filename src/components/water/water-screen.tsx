@@ -23,14 +23,23 @@ import { FlowItem, VesselTransition } from "@/components/ui/motion";
 import { ratioOf } from "@/components/ui/rings";
 import { Tank } from "./tank";
 
-function WaterHero({ data }: { data: DashboardResponseDto }) {
+function WaterHero({
+  data,
+  className,
+}: {
+  data: DashboardResponseDto;
+  className?: string;
+}) {
   const { unitSystem } = useDay();
   const { water } = data.summary;
   const ratio = ratioOf(water.effectiveMl, water.effectiveGoalMl);
   const left = water.effectiveGoalMl - water.effectiveMl;
   return (
     <VesselTransition name="vessel-water">
-      <Tank ratio={ratio} className="flex min-h-72 flex-col p-6 sm:min-h-80">
+      <Tank
+        ratio={ratio}
+        className={cn("flex min-h-72 flex-col p-6 sm:min-h-80", className)}
+      >
         <div className="flex items-start justify-between gap-4">
           <p className="text-headline font-semibold">
             {left > 0 ? `${formatVolume(left, unitSystem)} left` : "Goal met"}
@@ -43,7 +52,7 @@ function WaterHero({ data }: { data: DashboardResponseDto }) {
           ) : null}
         </div>
         <div className="mt-auto">
-          <p className="text-hero font-bold">
+          <p className="text-large font-bold sm:text-hero xl:text-[3rem] 2xl:text-hero">
             <Figure
               value={displayVolumeValue(water.effectiveMl, unitSystem)}
               format={(v) => `${formatNumber(Math.round(v))} ${volumeUnit(unitSystem)}`}
@@ -98,7 +107,7 @@ function Presets({ presets }: { presets: WaterPresetDto[] }) {
           </button>
         ) : null}
       </div>
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-4 2xl:grid-cols-5">
         {presets.map((preset) => (
           <li key={preset.id}>
             <button
@@ -160,23 +169,25 @@ export function WaterScreen() {
   return (
     <Screen title="Water" domain="water">
       {(data) => (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
-            <WaterHero data={data} />
-            <FlowItem index={2} className="flex flex-col">
-              <WeekBars
-                domain="water"
-                className="flex-1"
-                values={data.week.map((day) => ({ date: day.date, value: day.waterMl }))}
-                goal={data.summary.water.effectiveGoalMl}
-                format={(v) => formatVolume(v, unitSystem)}
-              />
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_20.5rem] xl:items-start xl:gap-5 2xl:grid-cols-[minmax(0,1fr)_24rem]">
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 lg:gap-4">
+              <WaterHero data={data} className="lg:col-span-6 2xl:col-span-5" />
+              <FlowItem index={2} className="flex flex-col lg:col-span-6 2xl:col-span-7">
+                <WeekBars
+                  domain="water"
+                  className="flex-1"
+                  values={data.week.map((day) => ({ date: day.date, value: day.waterMl }))}
+                  goal={data.summary.water.effectiveGoalMl}
+                  format={(v) => formatVolume(v, unitSystem)}
+                />
+              </FlowItem>
+            </div>
+            <FlowItem index={3}>
+              <Presets presets={data.presets} />
             </FlowItem>
           </div>
-          <FlowItem index={3}>
-            <Presets presets={data.presets} />
-          </FlowItem>
-          <FlowItem index={4}>
+          <FlowItem index={4} className="xl:sticky xl:top-7">
             <EntryList
               title="Drinks"
               entries={data.summary.water.logs.map((log) => waterEntry(log, unitSystem))}

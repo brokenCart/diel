@@ -140,10 +140,10 @@ export function ExerciseGuideSection({
           placeholder="Search exercises or muscles"
           value={query}
           onValueChange={setQuery}
-          className="rounded-2xl bg-surface"
+          className="rounded-2xl bg-surface lg:max-w-md"
         />
 
-        <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0 lg:flex-wrap lg:overflow-visible">
           <Chip
             selected={filter === "featured"}
             onClick={() => setFilter("featured")}
@@ -194,7 +194,7 @@ export function ExerciseGuideSection({
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-4">
               {visibleGuides.map((guide) => (
                 <GuideCard
                   key={guide.slug}

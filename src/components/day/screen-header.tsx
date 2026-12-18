@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type CSSProperties } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { formatRelativeDay } from "@/lib/health/dates";
 import { cn } from "@/lib/utils";
 import { Calendar } from "@/components/ui/calendar";
@@ -26,8 +26,14 @@ function formatDate(dateStr: string, options: Intl.DateTimeFormatOptions): strin
   );
 }
 
-/** Large title, the selected day, a calendar jump, and the account avatar on phones. */
-export function ScreenHeader({ title }: { title?: string }) {
+/** Large title, the selected day, a calendar jump, optional week strip, and the account avatar on phones. */
+export function ScreenHeader({
+  title,
+  strip,
+}: {
+  title?: string;
+  strip?: ReactNode;
+}) {
   const { dateStr, todayStr, setDate, data, user } = useDay();
   // A new key on each opening starts the calendar at the selected month.
   const [calendar, setCalendar] = useState({ open: false, key: 0 });
@@ -53,7 +59,7 @@ export function ScreenHeader({ title }: { title?: string }) {
 
   return (
     <header
-      className="flow-item flex items-center justify-between gap-4"
+      className="flow-item grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-4 xl:grid-cols-[minmax(0,1fr)_auto_auto]"
       style={{ "--flow-index": 0 } as CSSProperties}
     >
       <div className="min-w-0">
@@ -69,7 +75,7 @@ export function ScreenHeader({ title }: { title?: string }) {
           {data ? subtitle : ""}
         </p>
       </div>
-      <div className="flex shrink-0 items-center gap-2.5">
+      <div className="flex shrink-0 items-center justify-end gap-2.5">
         {data && dateStr !== todayStr ? (
           <button
             type="button"
@@ -103,6 +109,11 @@ export function ScreenHeader({ title }: { title?: string }) {
           <Avatar name={user.name || user.email} />
         </Link>
       </div>
+      {strip ? (
+        <div className="col-span-2 xl:col-span-1 xl:w-[27.5rem] 2xl:w-[30rem]">
+          {strip}
+        </div>
+      ) : null}
       <Sheet
         open={calendar.open}
         onClose={() => setCalendar((prev) => ({ ...prev, open: false }))}

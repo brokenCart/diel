@@ -196,7 +196,7 @@ function Shell({ user, children }: { user: ShellUser; children: ReactNode }) {
     <>
       <Sidebar user={user} pathname={pathname} />
       <main className="pb-[calc(var(--tabbar-height)+1.5rem)] pt-[env(safe-area-inset-top)] md:pb-12 md:pl-60">
-        <div className="mx-auto max-w-[68rem] px-4 pt-5 sm:px-6 md:pt-8 lg:px-10">
+        <div className="mx-auto w-full max-w-[104rem] px-4 pt-5 sm:px-6 md:px-7 md:pt-7 xl:px-8 2xl:px-12">
           {children}
         </div>
       </main>

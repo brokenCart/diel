@@ -34,13 +34,13 @@ function CaloriesHero({ data }: { data: DashboardResponseDto }) {
     <VesselTransition name="vessel-food">
       <section
         aria-label="Calories"
-        className="flex flex-col items-center justify-center gap-5 rounded-card bg-surface p-6"
+        className="flex flex-col items-center justify-center gap-5 rounded-card bg-surface p-6 lg:row-span-2 xl:col-span-4 xl:row-span-1"
       >
         <Rings
           size={240}
           stroke={20}
           animate
-          className="w-60"
+          className="w-60 xl:w-52 2xl:w-60"
           rings={[
             {
               id: "food",
@@ -71,13 +71,13 @@ function CaloriesHero({ data }: { data: DashboardResponseDto }) {
 
 function MacroTiles({ data }: { data: DashboardResponseDto }) {
   return (
-    <ul className="grid grid-cols-3 gap-3 lg:gap-4">
+    <ul className="grid w-full grid-cols-3 gap-3 lg:gap-4 xl:grid-cols-1">
       {macroStats(data.summary.food).map((macro) => (
         <li
           key={macro.id}
-          className="flex flex-col gap-4 rounded-card bg-surface p-4 max-[359px]:p-3"
+          className="flex flex-col gap-4 rounded-card bg-surface p-4 max-[359px]:p-3 xl:flex-row xl:items-center xl:gap-3.5"
         >
-          <MacroRing macro={macro} className="w-13" />
+          <MacroRing macro={macro} className="w-13 shrink-0 xl:w-11 2xl:w-12" />
           <div>
             <p className="text-title font-bold tabular-nums">{macro.amount}</p>
             <p className="text-foot font-medium text-secondary">{macro.caption}</p>
@@ -118,9 +118,9 @@ function Favorites({ favorites }: { favorites: FavoriteMealDto[] }) {
           {editing ? "Done" : "Edit"}
         </button>
       </div>
-      <ul className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto scroll-px-4 px-4 sm:mx-0 sm:px-0">
+      <ul className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto scroll-px-4 px-4 sm:mx-0 sm:px-0 xl:grid xl:grid-cols-2 xl:overflow-visible">
         {favorites.map((meal) => (
-          <li key={meal.id} className="w-44 shrink-0 snap-start">
+          <li key={meal.id} className="w-44 shrink-0 snap-start xl:w-auto xl:min-w-0">
             <button
               type="button"
               disabled={busy}
@@ -174,75 +174,108 @@ export function FoodScreen() {
           meal,
           entries: logs.filter((log) => log.mealType === meal),
         })).filter(({ entries }) => entries.length > 0);
+        const hasFavorites = favorites.length > 0;
+        const actions = (
+          <FlowItem index={4} className="flex flex-wrap gap-2.5">
+            <Button
+              variant="quiet"
+              onClick={() => openLog("food", { foodTab: "search" })}
+            >
+              <MagnifyingGlass weight="bold" className="size-4" aria-hidden="true" />
+              Search food
+            </Button>
+            <Button variant="quiet" onClick={() => openLog("food")}>
+              <Plus weight="bold" className="size-4" aria-hidden="true" />
+              Log meal
+            </Button>
+          </FlowItem>
+        );
+        const mealsSection =
+          meals.length === 0 ? (
+            <FlowItem index={5} className={hasFavorites ? undefined : "max-w-2xl"}>
+              <EntryList
+                title="Meals"
+                entries={[]}
+                emptyText="No meals logged"
+                addLabel="Log meal"
+                onAdd={() => openLog("food")}
+              />
+            </FlowItem>
+          ) : meals.length === 1 ? (
+            <FlowItem index={5} className={hasFavorites ? undefined : "max-w-2xl"}>
+              <EntryList
+                title={capitalize(meals[0].meal)}
+                summary={`${formatNumber(
+                  meals[0].entries.reduce((sum, log) => sum + log.calories, 0)
+                )} kcal`}
+                entries={meals[0].entries.map((log) => foodEntry(log, false))}
+                emptyText=""
+                addLabel="Log meal"
+                onAdd={() => openLog("food", { meal: meals[0].meal })}
+              />
+            </FlowItem>
+          ) : (
+            <FlowItem
+              index={5}
+              className={
+                hasFavorites
+                  ? "grid grid-cols-1 items-start gap-6 md:grid-cols-2 md:gap-x-4"
+                  : meals.length >= 3
+                    ? "grid grid-cols-1 items-start gap-6 lg:grid-cols-2 lg:gap-x-4 2xl:grid-cols-3"
+                    : "grid grid-cols-1 items-start gap-6 lg:grid-cols-2 lg:gap-x-4"
+              }
+            >
+              {meals.map(({ meal, entries }) => (
+                <EntryList
+                  key={meal}
+                  title={capitalize(meal)}
+                  summary={`${formatNumber(
+                    entries.reduce((sum, log) => sum + log.calories, 0)
+                  )} kcal`}
+                  entries={entries.map((log) => foodEntry(log, false))}
+                  emptyText=""
+                  addLabel="Log meal"
+                  onAdd={() => openLog("food", { meal })}
+                />
+              ))}
+            </FlowItem>
+          );
+
         return (
           <div className="space-y-6">
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4 xl:grid-cols-12">
               <CaloriesHero data={data} />
-              <div className="flex flex-col gap-3 lg:gap-4">
-                <FlowItem index={2}>
-                  <MacroTiles data={data} />
-                </FlowItem>
-                <FlowItem index={3} className="flex flex-1 flex-col">
-                  <WeekBars
-                    domain="food"
-                    className="flex-1"
-                    values={data.week.map((day) => ({
-                      date: day.date,
-                      value: day.calories,
-                    }))}
-                    goal={data.summary.food.calorieGoalKcal}
-                    format={(v) => `${formatNumber(Math.round(v))} kcal`}
-                  />
-                </FlowItem>
-              </div>
-            </div>
-            <FlowItem index={4} className="flex flex-wrap gap-2.5">
-              <Button
-                variant="quiet"
-                onClick={() => openLog("food", { foodTab: "search" })}
-              >
-                <MagnifyingGlass weight="bold" className="size-4" aria-hidden="true" />
-                Search food
-              </Button>
-              <Button variant="quiet" onClick={() => openLog("food")}>
-                <Plus weight="bold" className="size-4" aria-hidden="true" />
-                Log meal
-              </Button>
-            </FlowItem>
-            {favorites.length > 0 ? (
-              <FlowItem index={4}>
-                <Favorites favorites={favorites} />
+              <FlowItem index={2} className="xl:col-span-3 xl:flex">
+                <MacroTiles data={data} />
               </FlowItem>
-            ) : null}
-            {meals.length === 0 ? (
-              <FlowItem index={5}>
-                <EntryList
-                  title="Meals"
-                  entries={[]}
-                  emptyText="No meals logged"
-                  addLabel="Log meal"
-                  onAdd={() => openLog("food")}
+              <FlowItem index={3} className="flex flex-col xl:col-span-5">
+                <WeekBars
+                  domain="food"
+                  className="flex-1"
+                  values={data.week.map((day) => ({
+                    date: day.date,
+                    value: day.calories,
+                  }))}
+                  goal={data.summary.food.calorieGoalKcal}
+                  format={(v) => `${formatNumber(Math.round(v))} kcal`}
                 />
               </FlowItem>
+            </div>
+            {hasFavorites ? (
+              <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start xl:gap-5 2xl:grid-cols-[minmax(0,1fr)_25rem]">
+                <div className="space-y-4">
+                  {actions}
+                  {mealsSection}
+                </div>
+                <FlowItem index={4} className="xl:sticky xl:top-7">
+                  <Favorites favorites={favorites} />
+                </FlowItem>
+              </div>
             ) : (
-              <FlowItem
-                index={5}
-                className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2 lg:gap-x-4"
-              >
-                {meals.map(({ meal, entries }) => (
-                  <EntryList
-                    key={meal}
-                    title={capitalize(meal)}
-                    summary={`${formatNumber(
-                      entries.reduce((sum, log) => sum + log.calories, 0)
-                    )} kcal`}
-                    entries={entries.map((log) => foodEntry(log, false))}
-                    emptyText=""
-                    addLabel="Log meal"
-                    onAdd={() => openLog("food", { meal })}
-                  />
-                ))}
-              </FlowItem>
+              <div className="space-y-4">
+                {actions}
+                {mealsSection}
+              </div>
             )}
           </div>
         );

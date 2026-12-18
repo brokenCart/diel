@@ -42,7 +42,7 @@ function SleepHero({ data }: { data: DashboardResponseDto }) {
       <NightSky className="flex min-h-72 flex-col gap-6 p-6 sm:min-h-80">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-hero font-bold">
+            <p className="text-large font-bold sm:text-hero xl:text-[3rem] 2xl:text-hero">
               <Figure value={sleep.mainSleepMinutes} format={formatDuration} />
             </p>
             <p className="mt-1 text-sub font-medium text-indigo-100">
@@ -63,7 +63,7 @@ function SleepHero({ data }: { data: DashboardResponseDto }) {
           <div className="mt-auto space-y-5">
             <SleepSpan log={night} />
             {stages.length > 0 ? (
-              <dl className="grid grid-cols-4 gap-2 max-[359px]:grid-cols-2">
+              <dl className="grid grid-cols-4 gap-2 max-[359px]:grid-cols-2 xl:grid-cols-2 2xl:grid-cols-4">
                 {stages.map((stage) => (
                   <div key={stage.key}>
                     <dt className="flex items-center gap-1.5 text-foot font-medium text-indigo-100">
@@ -128,7 +128,7 @@ export function SleepScreen() {
       {(data) => {
         const { logs } = data.summary.sleep;
         return (
-          <div className="space-y-6">
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start xl:gap-5 2xl:grid-cols-[minmax(0,1fr)_25rem]">
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
               <SleepHero data={data} />
               <FlowItem index={2} className="flex flex-col">
@@ -144,7 +144,7 @@ export function SleepScreen() {
                 />
               </FlowItem>
             </div>
-            <FlowItem index={3}>
+            <FlowItem index={3} className="xl:sticky xl:top-7">
               <EntryList
                 title="Sessions"
                 entries={logs.map(sleepEntry)}

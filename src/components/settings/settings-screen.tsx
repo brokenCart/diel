@@ -228,9 +228,154 @@ function SyncRow() {
   );
 }
 
-function Preferences({ prefs }: { prefs: UserPreferencesDto }) {
-  const { refresh, notify, notifyError } = useDay();
+interface PreferenceSectionProps {
+  prefs: UserPreferencesDto;
+  save: (patch: PreferencesPatch) => Promise<void>;
+}
+
+function DisplayPreferences({ prefs, save }: PreferenceSectionProps) {
   const { unitSystem } = prefs;
+  return (
+    <Group title="Display" headingLevel="h2" className="bg-surface">
+      <ControlRow label="Theme">
+        <ThemeControl />
+      </ControlRow>
+      <ControlRow label="Units">
+        <Segmented<UnitSystem>
+          ariaLabel="Units"
+          options={UNIT_OPTIONS}
+          value={unitSystem}
+          onChange={(next) => {
+            if (next !== unitSystem) void save({ unitSystem: next });
+          }}
+        />
+      </ControlRow>
+      <TimezoneRow
+        value={prefs.timezone}
+        onChange={(timezone) => void save({ timezone })}
+      />
+    </Group>
+  );
+}
+
+function GoalPreferences({ prefs, save }: PreferenceSectionProps) {
+  const { notifyError } = useDay();
+  const { unitSystem } = prefs;
+  const volumeBounds =
+    unitSystem === "imperial" ? { min: 7, max: 507 } : { min: 200, max: 15000 };
+
+  return (
+    <Group title="Daily goals" headingLevel="h2" className="bg-surface">
+      <GoalRow
+        id="pref-water"
+        label="Water"
+        unit={volumeUnit(unitSystem)}
+        step="any"
+        {...volumeBounds}
+        value={displayVolumeValue(prefs.waterGoalMl, unitSystem)}
+        onCommit={(v) => save({ waterGoalMl: toCanonicalVolumeMl(v, unitSystem) })}
+        onInvalid={notifyError}
+      />
+      <GoalRow
+        id="pref-exercise"
+        label="Exercise"
+        unit="min"
+        min={5}
+        max={600}
+        value={prefs.exerciseGoalMinutes}
+        onCommit={(v) => save({ exerciseGoalMinutes: Math.round(v) })}
+        onInvalid={notifyError}
+      />
+      <GoalRow
+        id="pref-sleep"
+        label="Sleep"
+        unit="hr"
+        min={1}
+        max={16}
+        step="any"
+        value={Math.round((prefs.sleepGoalMinutes / 60) * 100) / 100}
+        onCommit={(v) => save({ sleepGoalMinutes: Math.round(v * 60) })}
+        onInvalid={notifyError}
+      />
+      <GoalRow
+        id="pref-calories"
+        label="Calories"
+        unit="kcal"
+        min={500}
+        max={15000}
+        value={prefs.calorieGoalKcal}
+        onCommit={(v) => save({ calorieGoalKcal: Math.round(v) })}
+        onInvalid={notifyError}
+      />
+      <GoalRow
+        id="pref-protein"
+        label="Protein"
+        unit="g"
+        min={10}
+        max={1000}
+        value={prefs.proteinGoalG}
+        onCommit={(v) => save({ proteinGoalG: Math.round(v) })}
+        onInvalid={notifyError}
+      />
+      <GoalRow
+        id="pref-carbs"
+        label="Carbs"
+        unit="g"
+        min={10}
+        max={1500}
+        value={prefs.carbsGoalG}
+        onCommit={(v) => save({ carbsGoalG: Math.round(v) })}
+        onInvalid={notifyError}
+      />
+      <GoalRow
+        id="pref-fat"
+        label="Fat"
+        unit="g"
+        min={10}
+        max={500}
+        value={prefs.fatGoalG}
+        onCommit={(v) => save({ fatGoalG: Math.round(v) })}
+        onInvalid={notifyError}
+      />
+    </Group>
+  );
+}
+
+function HydrationPreferences({ prefs, save }: PreferenceSectionProps) {
+  const { notifyError } = useDay();
+  return (
+    <Group
+      title="Hydration"
+      headingLevel="h2"
+      className="bg-surface"
+      footer="Adds water to the daily goal for each minute of exercise."
+    >
+      <SwitchRow
+        label="Raise goal on exercise days"
+        checked={prefs.dynamicHydrationEnabled}
+        onChange={(next) => save({ dynamicHydrationEnabled: next })}
+      />
+      <GoalRow
+        id="pref-hydration-rate"
+        label="Extra water"
+        unit="ml/min"
+        min={0}
+        max={100}
+        disabled={!prefs.dynamicHydrationEnabled}
+        value={prefs.hydrationMlPerExerciseMin}
+        onCommit={(v) => save({ hydrationMlPerExerciseMin: Math.round(v) })}
+        onInvalid={notifyError}
+      />
+    </Group>
+  );
+}
+
+export function SettingsScreen() {
+  const { user, data, error, refresh, notify, notifyError, sync } = useDay();
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  // Entries that signing out would lose. Kept while the sheet closes.
+  const [unsynced, setUnsynced] = useState({ open: false, count: 0 });
 
   async function save(patch: PreferencesPatch) {
     try {
@@ -241,139 +386,6 @@ function Preferences({ prefs }: { prefs: UserPreferencesDto }) {
       notifyError(messageOf(err, "Could not save settings"));
     }
   }
-
-  const volumeBounds =
-    unitSystem === "imperial" ? { min: 7, max: 507 } : { min: 200, max: 15000 };
-
-  return (
-    <>
-      <Group title="Display" headingLevel="h2" className="bg-surface">
-        <ControlRow label="Theme">
-          <ThemeControl />
-        </ControlRow>
-        <ControlRow label="Units">
-          <Segmented<UnitSystem>
-            ariaLabel="Units"
-            options={UNIT_OPTIONS}
-            value={unitSystem}
-            onChange={(next) => {
-              if (next !== unitSystem) void save({ unitSystem: next });
-            }}
-          />
-        </ControlRow>
-        <TimezoneRow
-          value={prefs.timezone}
-          onChange={(timezone) => void save({ timezone })}
-        />
-      </Group>
-
-      <Group title="Daily goals" headingLevel="h2" className="bg-surface">
-        <GoalRow
-          id="pref-water"
-          label="Water"
-          unit={volumeUnit(unitSystem)}
-          step="any"
-          {...volumeBounds}
-          value={displayVolumeValue(prefs.waterGoalMl, unitSystem)}
-          onCommit={(v) => save({ waterGoalMl: toCanonicalVolumeMl(v, unitSystem) })}
-          onInvalid={notifyError}
-        />
-        <GoalRow
-          id="pref-exercise"
-          label="Exercise"
-          unit="min"
-          min={5}
-          max={600}
-          value={prefs.exerciseGoalMinutes}
-          onCommit={(v) => save({ exerciseGoalMinutes: Math.round(v) })}
-          onInvalid={notifyError}
-        />
-        <GoalRow
-          id="pref-sleep"
-          label="Sleep"
-          unit="hr"
-          min={1}
-          max={16}
-          step="any"
-          value={Math.round((prefs.sleepGoalMinutes / 60) * 100) / 100}
-          onCommit={(v) => save({ sleepGoalMinutes: Math.round(v * 60) })}
-          onInvalid={notifyError}
-        />
-        <GoalRow
-          id="pref-calories"
-          label="Calories"
-          unit="kcal"
-          min={500}
-          max={15000}
-          value={prefs.calorieGoalKcal}
-          onCommit={(v) => save({ calorieGoalKcal: Math.round(v) })}
-          onInvalid={notifyError}
-        />
-        <GoalRow
-          id="pref-protein"
-          label="Protein"
-          unit="g"
-          min={10}
-          max={1000}
-          value={prefs.proteinGoalG}
-          onCommit={(v) => save({ proteinGoalG: Math.round(v) })}
-          onInvalid={notifyError}
-        />
-        <GoalRow
-          id="pref-carbs"
-          label="Carbs"
-          unit="g"
-          min={10}
-          max={1500}
-          value={prefs.carbsGoalG}
-          onCommit={(v) => save({ carbsGoalG: Math.round(v) })}
-          onInvalid={notifyError}
-        />
-        <GoalRow
-          id="pref-fat"
-          label="Fat"
-          unit="g"
-          min={10}
-          max={500}
-          value={prefs.fatGoalG}
-          onCommit={(v) => save({ fatGoalG: Math.round(v) })}
-          onInvalid={notifyError}
-        />
-      </Group>
-
-      <Group
-        title="Hydration"
-        headingLevel="h2"
-        className="bg-surface"
-        footer="Adds water to the daily goal for each minute of exercise."
-      >
-        <SwitchRow
-          label="Raise goal on exercise days"
-          checked={prefs.dynamicHydrationEnabled}
-          onChange={(next) => save({ dynamicHydrationEnabled: next })}
-        />
-        <GoalRow
-          id="pref-hydration-rate"
-          label="Extra water"
-          unit="ml/min"
-          min={0}
-          max={100}
-          disabled={!prefs.dynamicHydrationEnabled}
-          value={prefs.hydrationMlPerExerciseMin}
-          onCommit={(v) => save({ hydrationMlPerExerciseMin: Math.round(v) })}
-          onInvalid={notifyError}
-        />
-      </Group>
-    </>
-  );
-}
-
-export function SettingsScreen() {
-  const { user, data, error, refresh, notifyError, sync } = useDay();
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
-  // Entries that signing out would lose. Kept while the sheet closes.
-  const [unsynced, setUnsynced] = useState({ open: false, count: 0 });
 
   async function signOut() {
     setSigningOut(true);
@@ -400,7 +412,7 @@ export function SettingsScreen() {
 
   return (
     <PageTransition>
-      <div className="mx-auto max-w-2xl space-y-7">
+      <div className="mx-auto w-full max-w-2xl space-y-6 xl:max-w-[78rem]">
         <h1
           className="flow-item text-large font-bold"
           style={{ "--flow-index": 0 } as CSSProperties}
@@ -411,56 +423,75 @@ export function SettingsScreen() {
           <ErrorNote onRetry={data ? undefined : refresh}>{error}</ErrorNote>
         ) : null}
 
-        <div
-          className="flow-item flex items-center gap-4 rounded-card bg-surface p-4"
-          style={{ "--flow-index": 1 } as CSSProperties}
-        >
-          <Avatar name={user.name || user.email} className="size-14 text-title" />
-          <div className="min-w-0">
-            <p className="truncate text-headline font-semibold">{user.name}</p>
-            <p className="truncate text-sub text-secondary">{user.email}</p>
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2 xl:items-start xl:gap-8">
+          <div className="space-y-6">
+            <div
+              className="flow-item flex items-center gap-4 rounded-card bg-surface p-4"
+              style={{ "--flow-index": 1 } as CSSProperties}
+            >
+              <Avatar name={user.name || user.email} className="size-14 text-title" />
+              <div className="min-w-0">
+                <p className="truncate text-headline font-semibold">{user.name}</p>
+                <p className="truncate text-sub text-secondary">{user.email}</p>
+              </div>
+            </div>
+
+            {data ? (
+              <FlowItem index={2} className="space-y-6">
+                <DisplayPreferences prefs={data.preferences} save={save} />
+                <GoalPreferences prefs={data.preferences} save={save} />
+              </FlowItem>
+            ) : error ? null : (
+              <div aria-busy="true" aria-label="Loading settings" className="space-y-6">
+                <div className="h-40 animate-pulse rounded-2xl bg-fill" />
+                <div className="h-84 animate-pulse rounded-2xl bg-fill" />
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-6">
+            {data ? (
+              <FlowItem index={3} className="space-y-6">
+                <HydrationPreferences prefs={data.preferences} save={save} />
+                <Reminders prefs={data.preferences} />
+              </FlowItem>
+            ) : error ? null : (
+              <div
+                aria-busy="true"
+                aria-label="Loading hydration and reminders"
+                className="h-40 animate-pulse rounded-2xl bg-fill"
+              />
+            )}
+
+            <FlowItem index={4}>
+              <Group title="Your data" headingLevel="h2" className="bg-surface">
+                <SyncRow />
+                <ExportRow format="csv" />
+                <ExportRow format="json" />
+              </Group>
+            </FlowItem>
+
+            <FlowItem index={5}>
+              <Group className="bg-surface">
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  disabled={signingOut}
+                  className="flex h-12 w-full items-center px-4 text-headline transition-colors duration-150 hover:bg-fill/60 active:bg-fill disabled:opacity-50"
+                >
+                  {signingOut ? "Signing out" : "Sign out"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingDelete(true)}
+                  className="flex h-12 w-full items-center px-4 text-headline text-destructive transition-colors duration-150 hover:bg-fill/60 active:bg-fill"
+                >
+                  Delete account
+                </button>
+              </Group>
+            </FlowItem>
           </div>
         </div>
-
-        {data ? (
-          <FlowItem index={2} className="space-y-7">
-            <Preferences prefs={data.preferences} />
-            <Reminders prefs={data.preferences} />
-          </FlowItem>
-        ) : error ? null : (
-          <div aria-busy="true" aria-label="Loading settings" className="space-y-7">
-            <div className="h-40 animate-pulse rounded-2xl bg-fill" />
-            <div className="h-84 animate-pulse rounded-2xl bg-fill" />
-          </div>
-        )}
-
-        <FlowItem index={3}>
-          <Group title="Your data" headingLevel="h2" className="bg-surface">
-            <SyncRow />
-            <ExportRow format="csv" />
-            <ExportRow format="json" />
-          </Group>
-        </FlowItem>
-
-        <FlowItem index={4}>
-          <Group className="bg-surface">
-            <button
-              type="button"
-              onClick={handleSignOut}
-              disabled={signingOut}
-              className="flex h-12 w-full items-center px-4 text-headline transition-colors duration-150 hover:bg-fill/60 active:bg-fill disabled:opacity-50"
-            >
-              {signingOut ? "Signing out" : "Sign out"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmingDelete(true)}
-              className="flex h-12 w-full items-center px-4 text-headline text-destructive transition-colors duration-150 hover:bg-fill/60 active:bg-fill"
-            >
-              Delete account
-            </button>
-          </Group>
-        </FlowItem>
 
         <Sheet
           open={unsynced.open}

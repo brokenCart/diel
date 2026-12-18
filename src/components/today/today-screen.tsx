@@ -69,7 +69,7 @@ function DayRings({ data }: { data: DashboardResponseDto }) {
   return (
     <section
       aria-label="Progress"
-      className="grid grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)] items-center gap-5 rounded-card bg-surface p-5 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-8 sm:p-7 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10 lg:p-8 max-[359px]:grid-cols-1 max-[359px]:justify-items-center"
+      className="grid grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)] items-center gap-5 rounded-card bg-surface p-5 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-8 sm:p-7 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8 xl:grid-cols-[10rem_minmax(0,1fr)] xl:gap-8 xl:p-6 2xl:grid-cols-[11rem_minmax(0,1fr)] 2xl:gap-10 2xl:px-8 max-[359px]:grid-cols-1 max-[359px]:justify-items-center"
     >
       <Rings
         size={200}
@@ -84,7 +84,7 @@ function DayRings({ data }: { data: DashboardResponseDto }) {
           sleep: figures.sleep.ratio,
         })}
       />
-      <ul className="grid w-full gap-y-2.5 sm:gap-y-4 lg:grid-cols-2 lg:gap-x-6 lg:gap-y-7">
+      <ul className="grid w-full gap-y-2.5 sm:gap-y-4 lg:grid-cols-2 lg:gap-x-6 lg:gap-y-6 xl:grid-cols-4 xl:gap-x-5 xl:gap-y-0 2xl:gap-x-8">
         {DOMAIN_ORDER.map((domain) => {
           const figure = figures[domain];
           return (
@@ -96,16 +96,16 @@ function DayRings({ data }: { data: DashboardResponseDto }) {
                 <span className="block text-foot font-semibold sm:text-sub">
                   {DOMAINS[domain].label}
                 </span>
-                <span className="block whitespace-nowrap">
+                <span className="block whitespace-nowrap xl:whitespace-normal">
                   <span
                     className={cn(
-                      "text-title font-bold sm:text-figure lg:text-large",
+                      "text-title font-bold sm:text-figure 2xl:text-large xl:whitespace-nowrap",
                       DOMAINS[domain].text
                     )}
                   >
                     <Figure value={figure.value} format={figure.format} />
                   </span>
-                  <span className="text-foot font-medium tabular-nums text-secondary sm:text-sub">
+                  <span className="text-foot font-medium tabular-nums text-secondary sm:text-sub xl:mt-0.5 xl:block xl:whitespace-nowrap xl:text-foot">
                     {" / "}
                     {figure.goal}
                   </span>
@@ -151,7 +151,7 @@ function FoodTile({ data }: { data: DashboardResponseDto }) {
   const left = food.calorieGoalKcal - food.totalCalories;
   return (
     <VesselTransition name="vessel-food">
-      <section className="card-interactive relative col-span-2 flex flex-col justify-between gap-5 rounded-card bg-surface p-5">
+      <section className="card-interactive relative col-span-2 flex h-full flex-col justify-between gap-5 rounded-card bg-surface p-5 lg:col-span-7">
         <TileLink domain="food" />
         <div className="flex items-center justify-between gap-4">
           <div>
@@ -180,10 +180,13 @@ function FoodTile({ data }: { data: DashboardResponseDto }) {
             <Fire weight="fill" className="size-8 text-food" aria-hidden="true" />
           </Rings>
         </div>
-        <ul className="flex justify-between gap-2 sm:pr-4">
+        <ul className="flex justify-between gap-2 sm:pr-4 lg:pr-0">
           {macroStats(food).map((macro) => (
-            <li key={macro.id} className="flex items-center gap-2">
-              <MacroRing macro={macro} className="w-8 max-[359px]:hidden" />
+            <li key={macro.id} className="flex items-center gap-1.5 2xl:gap-2">
+              <MacroRing
+                macro={macro}
+                className="w-8 max-[359px]:hidden xl:w-7 2xl:w-8"
+              />
               <span>
                 <span className="block text-headline font-bold tabular-nums">
                   {macro.amount}
@@ -208,7 +211,7 @@ function WaterTile({ data }: { data: DashboardResponseDto }) {
     <VesselTransition name="vessel-water">
       <Tank
         ratio={ratioOf(water.effectiveMl, water.effectiveGoalMl)}
-        className="card-interactive flex min-h-60 flex-col p-5"
+        className="card-interactive flex h-full min-h-60 flex-col p-5 lg:col-span-5"
       >
         <TileLink domain="water" />
         <p className="mt-2 text-figure font-bold">
@@ -220,7 +223,7 @@ function WaterTile({ data }: { data: DashboardResponseDto }) {
         <p className="text-foot font-medium tabular-nums">
           of {formatVolume(water.effectiveGoalMl, unitSystem)}
         </p>
-        <div className="mt-auto flex flex-col gap-2">
+        <div className="mt-auto grid grid-cols-1 gap-2 2xl:grid-cols-2">
           {data.presets.slice(0, 2).map((preset) => (
             <button
               key={preset.id}
@@ -247,7 +250,7 @@ function SleepTile({ data }: { data: DashboardResponseDto }) {
   const night = sleep.logs.find((log) => !log.isNap) ?? sleep.logs[0];
   return (
     <VesselTransition name="vessel-sleep">
-      <NightSky className="card-interactive flex min-h-60 flex-col p-5">
+      <NightSky className="card-interactive flex h-full min-h-60 flex-col p-5 lg:col-span-5">
         <TileLink domain="sleep" />
         {night ? (
           <>
@@ -293,7 +296,7 @@ function ExerciseTile({ data }: { data: DashboardResponseDto }) {
   const weekMinutes = data.week.reduce((sum, day) => sum + day.exerciseMinutes, 0);
   return (
     <VesselTransition name="vessel-exercise">
-      <section className="card-interactive relative col-span-2 flex flex-col gap-4 rounded-card bg-surface p-5">
+      <section className="card-interactive relative col-span-2 flex h-full flex-col gap-4 rounded-card bg-surface p-5 lg:col-span-7">
         <TileLink domain="exercise" />
         <div className="grid flex-1 grid-cols-[auto_minmax(0,1fr)] gap-6 sm:gap-10">
           <dl className="flex flex-col justify-between gap-3">
@@ -370,17 +373,17 @@ export function TodayScreen() {
     <Screen>
       {(data) => (
         <div className="space-y-3 lg:space-y-4">
-          <FlowItem index={2}>
+          <FlowItem index={1}>
             <DayRings data={data} />
           </FlowItem>
-          <div className="grid grid-cols-1 items-start gap-x-4 gap-y-6 lg:grid-cols-2">
-            <FlowItem index={2} className="grid grid-cols-2 gap-3 lg:gap-4">
+          <div className="grid grid-cols-1 items-start gap-x-4 gap-y-6 xl:grid-cols-[minmax(0,1fr)_20.5rem] xl:gap-5 2xl:grid-cols-[minmax(0,1fr)_24rem]">
+            <FlowItem index={2} className="grid grid-cols-2 gap-3 lg:grid-cols-12 lg:gap-4">
               <FoodTile data={data} />
               <WaterTile data={data} />
               <SleepTile data={data} />
               <ExerciseTile data={data} />
             </FlowItem>
-            <FlowItem index={3}>
+            <FlowItem index={3} className="xl:sticky xl:top-7">
               <EntryList
                 title="Logged"
                 entries={dayEntries(data, unitSystem)}

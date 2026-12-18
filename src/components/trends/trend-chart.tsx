@@ -1,6 +1,6 @@
 "use client";
 
-import type { KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { formatReadableDate } from "@/lib/health/dates";
 import { cn } from "@/lib/utils";
 import type { Domain } from "@/components/ui/icons";
@@ -52,6 +52,22 @@ export function TrendChart({
   onSelect: (index: number | null) => void;
   ariaLabel: string;
 }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [chartWidth, setChartWidth] = useState(360);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const next = Math.max(240, Math.round(entry.contentRect.width));
+      setChartWidth((prev) => (prev === next ? prev : next));
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const count = values.length;
   const maxVal = Math.max(
     goal > 0 ? goal * 1.15 : 0,
@@ -59,8 +75,8 @@ export function TrendChart({
     1
   );
 
-  const width = 360;
-  const height = 136;
+  const width = chartWidth;
+  const height = 144;
   const padX = 4;
   const padTop = 8;
   const padBottom = 6;
@@ -68,9 +84,14 @@ export function TrendChart({
   const plotWidth = width - padX * 2;
 
   const slot = count > 0 ? plotWidth / count : plotWidth;
-  const gap = count <= 7 ? 8 : count <= 31 ? 2.5 : 1;
+  const gap =
+    count <= 7
+      ? Math.min(14, Math.max(8, slot * 0.22))
+      : count <= 31
+        ? Math.min(6, Math.max(2.5, slot * 0.24))
+        : Math.min(3, Math.max(1, slot * 0.2));
   const barWidth = Math.max(1.8, slot - gap);
-  const radius = Math.min(4, barWidth / 2);
+  const radius = Math.min(5, barWidth / 2);
 
   const goalY =
     goal > 0
@@ -117,6 +138,7 @@ export function TrendChart({
       </div>
 
       <div
+        ref={containerRef}
         role="group"
         tabIndex={0}
         aria-label={
