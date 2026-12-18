@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatRelativeDay, getWeekDates } from "../dates";
+import { addMonths, formatRelativeDay, getMonthWeeks, getWeekDates } from "../dates";
 
 describe("week and relative day helpers", () => {
   it("returns Sunday to Saturday around a date", () => {
@@ -24,5 +24,34 @@ describe("week and relative day helpers", () => {
     expect(formatRelativeDay("2026-12-17", "2026-12-18")).toBe("Yesterday");
     expect(formatRelativeDay("2026-12-19", "2026-12-18")).toBe("Tomorrow");
     expect(formatRelativeDay("2026-12-12", "2026-12-18")).toBe("Sat, Dec 12");
+  });
+});
+
+describe("month helpers", () => {
+  it("moves by months and clamps to shorter ones", () => {
+    expect(addMonths("2026-12-18", 1)).toBe("2027-01-18");
+    expect(addMonths("2026-01-18", -1)).toBe("2025-12-18");
+    expect(addMonths("2026-01-31", 1)).toBe("2026-02-28");
+    expect(addMonths("2028-01-31", 1)).toBe("2028-02-29");
+    expect(addMonths("2028-02-29", -12)).toBe("2027-02-28");
+  });
+
+  it("lays a month out in six Sunday-first weeks", () => {
+    const weeks = getMonthWeeks("2026-12-18");
+    expect(weeks).toHaveLength(6);
+    expect(weeks[0]).toEqual([
+      null,
+      null,
+      "2026-12-01",
+      "2026-12-02",
+      "2026-12-03",
+      "2026-12-04",
+      "2026-12-05",
+    ]);
+    expect(weeks.flat().filter(Boolean)).toHaveLength(31);
+  });
+
+  it("starts in the first cell when the 1st is a Sunday", () => {
+    expect(getMonthWeeks("2026-02-10")[0][0]).toBe("2026-02-01");
   });
 });

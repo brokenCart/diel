@@ -114,6 +114,7 @@ Cards use 26px corners, grouped rows 16px, sheets 28px. Actions, chips, and segm
 - **Grouped rows** (`ui/form.tsx`): label left, value right. Also holds switches, segmented controls, chips, and the hero number input.
 - **Rings** (`ui/rings.tsx`): progress for one or several values. Always paired with visible text.
 - **Week strip and week bars** (`day/`): seven days of progress, tap a day to open it.
+- **Calendar** (`ui/calendar.tsx`): month grid in a sheet from the header, or inline under a form row. The selected day is a label-colored circle, today sits on Fill. Never use the browser date picker.
 - **Entry list** (`day/entry-list.tsx`): Edit reveals red minus buttons.
 - **Toast** (`layout/toast.tsx`): confirms a log with Undo, or reports a failed action.
 - **Tank** (`water/tank.tsx`) and **Night sky** (`sleep/night.tsx`): signature surfaces.

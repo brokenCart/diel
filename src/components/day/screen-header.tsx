@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRef } from "react";
+import { useState } from "react";
 import { formatRelativeDay } from "@/lib/health/dates";
+import { Calendar } from "@/components/ui/calendar";
 import { CalendarBlank } from "@/components/ui/icons";
+import { Sheet } from "@/components/ui/sheet";
 import { useDay } from "./day-provider";
 
 export function Avatar({ name, className }: { name: string; className?: string }) {
@@ -26,7 +28,10 @@ function formatDate(dateStr: string, options: Intl.DateTimeFormatOptions): strin
 /** Large title, the selected day, a calendar jump, and the account avatar on phones. */
 export function ScreenHeader({ title }: { title?: string }) {
   const { dateStr, todayStr, setDate, data, user } = useDay();
-  const inputRef = useRef<HTMLInputElement>(null);
+  // A new key on each opening starts the calendar at the selected month.
+  const [calendar, setCalendar] = useState({ open: false, key: 0 });
+  const openCalendar = () =>
+    setCalendar((prev) => ({ open: true, key: prev.key + 1 }));
   const relative = formatRelativeDay(dateStr, todayStr);
   const isNamedDay = /^(Today|Yesterday|Tomorrow)$/.test(relative);
   const day = isNamedDay
@@ -44,16 +49,6 @@ export function ScreenHeader({ title }: { title?: string }) {
     : isNamedDay
       ? longDate
       : formatDate(dateStr, { weekday: "long" });
-
-  function openPicker() {
-    const input = inputRef.current;
-    if (!input) return;
-    try {
-      input.showPicker();
-    } catch {
-      input.focus();
-    }
-  }
 
   return (
     <header className="flex items-center justify-between gap-4">
@@ -74,32 +69,39 @@ export function ScreenHeader({ title }: { title?: string }) {
             Today
           </button>
         ) : null}
-        <span className="relative">
-          <button
-            type="button"
-            onClick={openPicker}
-            aria-label="Pick a date"
-            className="flex size-10 items-center justify-center rounded-full bg-surface transition-transform active:scale-90"
-          >
-            <CalendarBlank weight="bold" className="size-5" aria-hidden="true" />
-          </button>
-          <input
-            ref={inputRef}
-            type="date"
-            tabIndex={-1}
-            aria-hidden="true"
-            value={dateStr}
-            onChange={(e) => {
-              if (e.target.value) setDate(e.target.value);
-            }}
-            suppressHydrationWarning
-            className="pointer-events-none absolute inset-0 opacity-0"
-          />
-        </span>
+        <button
+          type="button"
+          onClick={openCalendar}
+          aria-label="Pick a date"
+          aria-haspopup="dialog"
+          className="flex size-10 items-center justify-center rounded-full bg-surface transition-transform active:scale-90"
+        >
+          <CalendarBlank weight="bold" className="size-5" aria-hidden="true" />
+        </button>
         <Link href="/settings" aria-label="Settings" className="rounded-full md:hidden">
           <Avatar name={user.name || user.email} />
         </Link>
       </div>
+      <Sheet
+        open={calendar.open}
+        onClose={() => setCalendar((prev) => ({ ...prev, open: false }))}
+        title="Pick a date"
+      >
+        <div className="overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+          {calendar.key > 0 ? (
+            <Calendar
+              key={calendar.key}
+              value={dateStr}
+              todayStr={todayStr}
+              focusOnOpen
+              onSelect={(date) => {
+                setDate(date);
+                setCalendar((prev) => ({ ...prev, open: false }));
+              }}
+            />
+          ) : null}
+        </div>
+      </Sheet>
     </header>
   );
 }

@@ -13,6 +13,7 @@ import { useDay } from "@/components/day/day-provider";
 import { withSmallUnits } from "@/components/ui/figure";
 import { Chip, FieldRow, Group, Segmented } from "@/components/ui/form";
 import { CaretDown, Star } from "@/components/ui/icons";
+import { DateTimeRow } from "./date-time-row";
 import { SheetForm } from "./sheet-form";
 
 type SessionKind = "night" | "nap";
@@ -21,6 +22,13 @@ const SESSION_OPTIONS = [
   { value: "night", label: "Night" },
   { value: "nap", label: "Nap" },
 ] as const;
+
+const TIME_FIELDS = [
+  { key: "bedtime", id: "sleep-bedtime", label: "Bedtime" },
+  { key: "wakeTime", id: "sleep-wake", label: "Wake time" },
+] as const;
+
+type TimeKey = (typeof TIME_FIELDS)[number]["key"];
 
 const DETAIL_FIELDS = [
   { key: "deepMinutes", label: "Deep", unit: "min", max: 1440 },
@@ -42,9 +50,10 @@ function defaultTimes(kind: SessionKind, dateStr: string) {
 }
 
 export function SleepForm({ onDone }: { onDone: () => void }) {
-  const { createLog, dateStr } = useDay();
+  const { createLog, dateStr, todayStr } = useDay();
   const [kind, setKind] = useState<SessionKind>("night");
   const [times, setTimes] = useState(() => defaultTimes("night", dateStr));
+  const [openCalendar, setOpenCalendar] = useState<TimeKey | null>(null);
   const [quality, setQuality] = useState(4);
   const [tags, setTags] = useState<string[]>([]);
   const [showDetails, setShowDetails] = useState(false);
@@ -104,24 +113,18 @@ export function SleepForm({ onDone }: { onDone: () => void }) {
         )}
       </div>
       <Group>
-        <FieldRow
-          id="sleep-bedtime"
-          label="Bedtime"
-          type="datetime-local"
-          className="relative"
-          required
-          value={times.bedtime}
-          onChange={(e) => setTimes((prev) => ({ ...prev, bedtime: e.target.value }))}
-        />
-        <FieldRow
-          id="sleep-wake"
-          label="Wake time"
-          type="datetime-local"
-          className="relative"
-          required
-          value={times.wakeTime}
-          onChange={(e) => setTimes((prev) => ({ ...prev, wakeTime: e.target.value }))}
-        />
+        {TIME_FIELDS.map(({ key, id, label }) => (
+          <DateTimeRow
+            key={key}
+            id={id}
+            label={label}
+            value={times[key]}
+            todayStr={todayStr}
+            open={openCalendar === key}
+            onToggle={() => setOpenCalendar((prev) => (prev === key ? null : key))}
+            onChange={(next) => setTimes((prev) => ({ ...prev, [key]: next }))}
+          />
+        ))}
       </Group>
       <fieldset className="rounded-2xl bg-group px-4 py-3">
         <legend className="sr-only">Quality</legend>

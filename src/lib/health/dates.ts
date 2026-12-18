@@ -68,3 +68,23 @@ export function formatRelativeDay(dateStr: string, todayStr: string): string {
   if (dateStr === addDays(todayStr, 1)) return "Tomorrow";
   return formatReadableDate(dateStr);
 }
+
+/** Moves by whole months and keeps the day, or the last day of a shorter month. */
+export function addMonths(dateStr: string, delta: number): string {
+  const [year, month, day] = dateStr.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(year, month + delta, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month - 1 + delta, Math.min(day, lastDay)))
+    .toISOString()
+    .slice(0, 10);
+}
+
+/** Six Sunday-first weeks for the month of `dateStr`. Days outside it are null. */
+export function getMonthWeeks(dateStr: string): (string | null)[][] {
+  const month = dateStr.slice(0, 7);
+  const start = getWeekDates(`${month}-01`)[0];
+  return Array.from({ length: 6 }, (_, week) =>
+    getWeekDates(addDays(start, week * 7)).map((date) =>
+      date.startsWith(month) ? date : null
+    )
+  );
+}
