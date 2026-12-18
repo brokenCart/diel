@@ -8,7 +8,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { WorkoutTemplateDto } from "@/lib/types";
+import type {
+  ExerciseLogDto,
+  FoodLogDto,
+  SleepLogDto,
+  WaterLogDto,
+  WorkoutTemplateDto,
+} from "@/lib/types";
 import type { MealType } from "@/lib/validators/food";
 import type { Domain } from "@/components/ui/icons";
 import { ViewSwap, type SwapDirection } from "@/components/ui/motion";
@@ -31,6 +37,13 @@ const TITLES: Record<Exclude<LogKind, "template">, string> = {
   sleep: "Sleep",
 };
 
+const EDIT_TITLES: Record<Domain, string> = {
+  water: "Edit drink",
+  food: "Edit meal",
+  exercise: "Edit workout",
+  sleep: "Edit sleep",
+};
+
 interface LogContextValue {
   openLog: (
     kind: LogKind,
@@ -39,6 +52,10 @@ interface LogContextValue {
       foodTab?: "manual" | "search";
       template?: WorkoutTemplateDto;
       exercise?: { name: string; category: string };
+      waterLog?: WaterLogDto;
+      foodLog?: FoodLogDto;
+      exerciseLog?: ExerciseLogDto;
+      sleepLog?: SleepLogDto;
     }
   ) => void;
 }
@@ -60,6 +77,10 @@ export function LogProvider({ children }: { children: ReactNode }) {
     foodTab?: "manual" | "search";
     template?: WorkoutTemplateDto;
     exercise?: { name: string; category: string };
+    waterLog?: WaterLogDto;
+    foodLog?: FoodLogDto;
+    exerciseLog?: ExerciseLogDto;
+    sleepLog?: SleepLogDto;
     key: number;
     direction: SwapDirection;
   }>({
@@ -77,6 +98,10 @@ export function LogProvider({ children }: { children: ReactNode }) {
       foodTab: options?.foodTab,
       template: options?.template,
       exercise: options?.exercise,
+      waterLog: options?.waterLog,
+      foodLog: options?.foodLog,
+      exerciseLog: options?.exerciseLog,
+      sleepLog: options?.sleepLog,
       key: prev.key + 1,
       direction: prev.open ? "forward" : "none",
     }));
@@ -92,7 +117,15 @@ export function LogProvider({ children }: { children: ReactNode }) {
       ? state.template
         ? "Edit template"
         : "New template"
-      : TITLES[state.kind];
+      : state.kind === "water" && state.waterLog
+        ? EDIT_TITLES.water
+        : state.kind === "food" && state.foodLog
+          ? EDIT_TITLES.food
+          : state.kind === "exercise" && state.exerciseLog
+            ? EDIT_TITLES.exercise
+            : state.kind === "sleep" && state.sleepLog
+              ? EDIT_TITLES.sleep
+              : TITLES[state.kind];
 
   return (
     <LogContext.Provider value={value}>
@@ -107,17 +140,19 @@ export function LogProvider({ children }: { children: ReactNode }) {
             {state.kind === "menu" ? (
               <LogMenu onPick={openLog} onDone={close} />
             ) : state.kind === "water" ? (
-              <WaterForm onDone={close} />
+              <WaterForm initialLog={state.waterLog} onDone={close} />
             ) : state.kind === "preset" ? (
               <PresetForm onDone={close} />
             ) : state.kind === "food" ? (
               <FoodForm
+                initialLog={state.foodLog}
                 meal={state.meal}
                 initialTab={state.foodTab}
                 onDone={close}
               />
             ) : state.kind === "exercise" ? (
               <ExerciseForm
+                initialLog={state.exerciseLog}
                 template={state.template}
                 initialExercise={state.exercise}
                 onDone={close}
@@ -125,7 +160,7 @@ export function LogProvider({ children }: { children: ReactNode }) {
             ) : state.kind === "template" ? (
               <WorkoutTemplateForm template={state.template} onDone={close} />
             ) : (
-              <SleepForm onDone={close} />
+              <SleepForm initialLog={state.sleepLog} onDone={close} />
             )}
           </ViewSwap>
         )}

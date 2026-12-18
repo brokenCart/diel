@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { toLocalDateTimeInput } from "@/lib/health/dates";
 import { scaleNutrition } from "@/lib/health/nutrition";
-import type { NutritionItemDto } from "@/lib/types";
+import type { FoodLogDto, NutritionItemDto } from "@/lib/types";
 import { MEAL_TYPES, type MealType } from "@/lib/validators/food";
 import { useDay } from "@/components/day/day-provider";
 import {
@@ -15,6 +16,7 @@ import {
 } from "@/components/ui/form";
 import { cn } from "@/lib/utils";
 import { Collapsible, ViewSwap } from "@/components/ui/motion";
+import { DateTimeRow, type DateTimePart } from "./date-time-row";
 import { NutritionSearch } from "./nutrition-search";
 import { SheetForm } from "./sheet-form";
 
@@ -52,24 +54,42 @@ export function FoodForm({
   onDone,
   meal,
   initialTab = "manual",
+  initialLog,
 }: {
   onDone: () => void;
   meal?: MealType;
   initialTab?: "manual" | "search";
+  initialLog?: FoodLogDto;
 }) {
-  const { createLog, logTimestamp } = useDay();
-  const [tab, setTab] = useState<"manual" | "search">(initialTab);
+  const { createLog, updateLog, logTimestamp, todayStr } = useDay();
+  const [tab, setTab] = useState<"manual" | "search">(initialLog ? "manual" : initialTab);
   const [selectedBase, setSelectedBase] = useState<NutritionItemDto | null>(null);
   const [lastBase, setLastBase] = useState<NutritionItemDto | null>(null);
   if (selectedBase && selectedBase !== lastBase) setLastBase(selectedBase);
-  const [servings, setServings] = useState("1");
+  const [servings, setServings] = useState(() =>
+    initialLog ? String(initialLog.servings) : "1"
+  );
 
-  const [name, setName] = useState("");
-  const [mealType, setMealType] = useState<MealType>(meal ?? mealForNow);
-  const [calories, setCalories] = useState("");
-  const [macros, setMacros] = useState({ proteinG: "", carbsG: "", fatG: "" });
-  const [fiberG, setFiberG] = useState("");
-  const [notes, setNotes] = useState("");
+  const [name, setName] = useState(initialLog?.name ?? "");
+  const [mealType, setMealType] = useState<MealType>(
+    (initialLog?.mealType as MealType) ?? meal ?? mealForNow
+  );
+  const [calories, setCalories] = useState(() =>
+    initialLog ? String(initialLog.calories) : ""
+  );
+  const [macros, setMacros] = useState(() => ({
+    proteinG: initialLog && initialLog.proteinG > 0 ? String(initialLog.proteinG) : "",
+    carbsG: initialLog && initialLog.carbsG > 0 ? String(initialLog.carbsG) : "",
+    fatG: initialLog && initialLog.fatG > 0 ? String(initialLog.fatG) : "",
+  }));
+  const [fiberG, setFiberG] = useState(() =>
+    initialLog && initialLog.fiberG > 0 ? String(initialLog.fiberG) : ""
+  );
+  const [notes, setNotes] = useState(initialLog?.notes ?? "");
+  const [loggedAt, setLoggedAt] = useState(() =>
+    initialLog ? toLocalDateTimeInput(initialLog.loggedAt) : ""
+  );
+  const [openPicker, setOpenPicker] = useState<DateTimePart | null>(null);
   const [saveAsFavorite, setSaveAsFavorite] = useState(false);
 
   function applyServingCount(base: NutritionItemDto, nextServingsText: string) {
@@ -108,42 +128,66 @@ export function FoodForm({
         ? Math.min(100, parsedServings)
         : 1;
 
-    await createLog(
-      "food",
-      {
-        mealType,
-        name: name.trim(),
-        calories: Math.max(0, Math.round(Number(calories) || 0)),
-        proteinG: toGrams(macros.proteinG),
-        carbsG: toGrams(macros.carbsG),
-        fatG: toGrams(macros.fatG),
-        fiberG: toGrams(fiberG),
-        servingSize: selectedBase ? selectedBase.servingSize : null,
-        servingUnit: selectedBase ? selectedBase.servingUnit : null,
-        servings: safeServings,
-        fdcId: selectedBase?.fdcId ?? null,
-        barcode: selectedBase?.barcode ?? null,
-        loggedAt: logTimestamp(),
-        notes: notes.trim() || null,
-        saveAsFavorite,
-      },
-      `${name.trim()} logged`
-    );
+    const basePayload = {
+      mealType,
+      name: name.trim(),
+      calories: Math.max(0, Math.round(Number(calories) || 0)),
+      proteinG: toGrams(macros.proteinG),
+      carbsG: toGrams(macros.carbsG),
+      fatG: toGrams(macros.fatG),
+      fiberG: toGrams(fiberG),
+      servingSize: selectedBase
+        ? selectedBase.servingSize
+        : (initialLog?.servingSize ?? null),
+      servingUnit: selectedBase
+        ? selectedBase.servingUnit
+        : (initialLog?.servingUnit ?? null),
+      servings: safeServings,
+      fdcId: selectedBase?.fdcId ?? initialLog?.fdcId ?? null,
+      barcode: selectedBase?.barcode ?? initialLog?.barcode ?? null,
+      notes: notes.trim() || null,
+    };
+
+    if (initialLog) {
+      const parsed = new Date(loggedAt);
+      if (Number.isNaN(parsed.getTime())) throw new Error("Enter a valid time");
+      await updateLog(
+        "food",
+        initialLog.id,
+        {
+          ...basePayload,
+          loggedAt: parsed.toISOString(),
+        },
+        "Meal updated"
+      );
+    } else {
+      await createLog(
+        "food",
+        {
+          ...basePayload,
+          loggedAt: logTimestamp(),
+          saveAsFavorite,
+        },
+        `${name.trim()} logged`
+      );
+    }
     onDone();
   }
 
   return (
     <SheetForm
-      submitLabel="Log meal"
+      submitLabel={initialLog ? "Save changes" : "Log meal"}
       onSubmit={submit}
-      hideSubmit={tab === "search"}
+      hideSubmit={!initialLog && tab === "search"}
       topSlot={
-        <Segmented
-          ariaLabel="Entry mode"
-          options={TAB_OPTIONS}
-          value={tab}
-          onChange={setTab}
-        />
+        initialLog ? undefined : (
+          <Segmented
+            ariaLabel="Entry mode"
+            options={TAB_OPTIONS}
+            value={tab}
+            onChange={setTab}
+          />
+        )
       }
     >
       <ViewSwap
@@ -279,6 +323,16 @@ export function FoodForm({
                 value={fiberG}
                 onChange={(e) => setFiberG(e.target.value)}
               />
+              {initialLog ? (
+                <DateTimeRow
+                  label="Time"
+                  value={loggedAt}
+                  todayStr={todayStr}
+                  open={openPicker}
+                  onToggle={(part) => setOpenPicker((prev) => (prev === part ? null : part))}
+                  onChange={setLoggedAt}
+                />
+              ) : null}
               <FieldRow
                 id="meal-note"
                 label="Note"
@@ -287,11 +341,13 @@ export function FoodForm({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
               />
-              <SwitchRow
-                label="Save to favorites"
-                checked={saveAsFavorite}
-                onChange={setSaveAsFavorite}
-              />
+              {initialLog ? null : (
+                <SwitchRow
+                  label="Save to favorites"
+                  checked={saveAsFavorite}
+                  onChange={setSaveAsFavorite}
+                />
+              )}
             </Group>
           </>
         )}

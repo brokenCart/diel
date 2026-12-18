@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { sendJson } from "@/lib/api-client";
+import { toLocalDateTimeInput } from "@/lib/health/dates";
 import {
+  displayDistanceValue,
   displayWeightValue,
   distanceUnit,
   toCanonicalDistanceMeters,
@@ -11,7 +12,7 @@ import {
 } from "@/lib/health/units";
 import { resolveExerciseGuide } from "@/lib/health/exercise-guides";
 import { normalizeExerciseName } from "@/lib/health/workouts";
-import type { WorkoutTemplateDto } from "@/lib/types";
+import type { ExerciseLogDto, WorkoutTemplateDto } from "@/lib/types";
 import { EXERCISE_CATEGORIES, INTENSITY_LEVELS } from "@/lib/validators/exercise";
 import { useDay } from "@/components/day/day-provider";
 import { capitalize } from "@/components/day/entries";
@@ -38,6 +39,7 @@ import {
 } from "@/components/ui/icons";
 import { Collapsible } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
+import { DateTimeRow, type DateTimePart } from "./date-time-row";
 import { ChipRow, SheetForm } from "./sheet-form";
 
 type Category = (typeof EXERCISE_CATEGORIES)[number];
@@ -276,34 +278,75 @@ export function ExerciseForm({
   onDone,
   template,
   initialExercise,
+  initialLog,
 }: {
   onDone: () => void;
   template?: WorkoutTemplateDto;
   initialExercise?: { name: string; category: string };
+  initialLog?: ExerciseLogDto;
 }) {
-  const { createLog, logTimestamp, unitSystem, templates, refresh } = useDay();
+  const {
+    createLog,
+    updateLog,
+    saveTemplate,
+    logTimestamp,
+    todayStr,
+    unitSystem,
+    templates,
+  } = useDay();
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(
-    template?.id ?? null
+    initialLog ? initialLog.templateId : (template?.id ?? null)
   );
   const [title, setTitle] = useState(
-    template?.name ?? initialExercise?.name ?? ""
+    initialLog?.title ?? template?.name ?? initialExercise?.name ?? ""
   );
   const [category, setCategory] = useState<Category>(
-    template
-      ? (template.category as Category)
-      : isValidCategory(initialExercise?.category)
-        ? initialExercise.category
-        : "cardio"
+    initialLog && isValidCategory(initialLog.category)
+      ? initialLog.category
+      : template
+        ? (template.category as Category)
+        : isValidCategory(initialExercise?.category)
+          ? initialExercise.category
+          : "cardio"
   );
   const [activityType, setActivityType] = useState(
-    template ? template.category : initialExercise?.name ?? ""
+    initialLog?.activityType ?? (template ? template.category : initialExercise?.name ?? "")
   );
-  const [duration, setDuration] = useState(template ? "45" : "30");
-  const [intensity, setIntensity] = useState<Intensity>("medium");
-  const [calories, setCalories] = useState("");
-  const [distance, setDistance] = useState("");
-  const [notes, setNotes] = useState("");
+  const [duration, setDuration] = useState(() =>
+    initialLog ? String(initialLog.durationMinutes) : template ? "45" : "30"
+  );
+  const [intensity, setIntensity] = useState<Intensity>(
+    (initialLog?.intensity as Intensity) ?? "medium"
+  );
+  const [calories, setCalories] = useState(() =>
+    initialLog && initialLog.caloriesBurned !== null
+      ? String(initialLog.caloriesBurned)
+      : ""
+  );
+  const [distance, setDistance] = useState(() =>
+    initialLog && initialLog.distanceMeters !== null && initialLog.distanceMeters > 0
+      ? String(displayDistanceValue(initialLog.distanceMeters, unitSystem))
+      : ""
+  );
+  const [notes, setNotes] = useState(initialLog?.notes ?? "");
+  const [startedAt, setStartedAt] = useState(() =>
+    initialLog ? toLocalDateTimeInput(initialLog.startedAt) : ""
+  );
+  const [openPicker, setOpenPicker] = useState<DateTimePart | null>(null);
   const [sets, setSets] = useState<DraftSet[]>(() => {
+    if (initialLog) {
+      return initialLog.sets.map((s, idx) => ({
+        key: idx + 1,
+        exerciseName: s.exerciseName,
+        reps: String(s.reps),
+        weight:
+          s.weightKg > 0 ? String(displayWeightValue(s.weightKg, unitSystem)) : "",
+        rpe: s.rpe !== null ? String(s.rpe) : "",
+        isWarmup: s.isWarmup,
+        restSeconds: s.restSeconds !== null ? String(s.restSeconds) : "",
+        completed: false,
+      }));
+    }
     if (template) return buildSetsFromTemplate(template, unitSystem);
     if (initialExercise?.category === "strength") {
       return [
@@ -394,7 +437,7 @@ export function ExerciseForm({
       };
     });
 
-    if (saveAsTemplate && setsPayload.length > 0 && !selectedTemplateId) {
+    if (!initialLog && saveAsTemplate && setsPayload.length > 0 && !selectedTemplateId) {
       const grouped = new Map<
         string,
         {
@@ -426,54 +469,70 @@ export function ExerciseForm({
       }
       const templateExercises = [...grouped.values()];
       if (templateExercises.length > 0) {
-        await sendJson(
-          "/api/exercise/templates",
-          "POST",
-          "Could not save workout template",
-          {
-            name: title.trim(),
-            category,
-            exercises: templateExercises.map((ex, index) => ({
-              ...ex,
-              sortOrder: index,
-            })),
-          }
-        );
-        await refresh();
+        await saveTemplate({
+          name: title.trim(),
+          category,
+          exercises: templateExercises.map((ex, index) => ({
+            ...ex,
+            sortOrder: index,
+          })),
+        });
       }
     }
 
     const distanceValue = Number(distance) || 0;
     const cleanTitle = title.trim();
-    await createLog(
-      "exercise",
-      {
-        title: cleanTitle,
-        category,
-        activityType: activityType.trim() || category,
-        durationMinutes,
-        intensity,
-        caloriesBurned: calories ? Math.round(Number(calories)) : null,
-        distanceMeters:
-          distanceValue > 0
-            ? toCanonicalDistanceMeters(distanceValue, unitSystem)
-            : null,
-        startedAt: logTimestamp(),
-        templateId: selectedTemplateId,
-        notes: notes.trim() || null,
-        sets: setsPayload.length > 0 ? setsPayload : undefined,
-      },
-      (res) =>
-        res.prCount && res.prCount > 0
-          ? `${cleanTitle} logged · ${res.prCount} new ${res.prCount === 1 ? "PR" : "PRs"}`
-          : `${cleanTitle} logged`
-    );
+    const basePayload = {
+      title: cleanTitle,
+      category,
+      activityType: activityType.trim() || category,
+      durationMinutes,
+      intensity,
+      caloriesBurned: calories ? Math.round(Number(calories)) : null,
+      distanceMeters:
+        distanceValue > 0
+          ? toCanonicalDistanceMeters(distanceValue, unitSystem)
+          : null,
+      templateId: selectedTemplateId,
+      notes: notes.trim() || null,
+    };
+
+    if (initialLog) {
+      const parsed = new Date(startedAt);
+      if (Number.isNaN(parsed.getTime())) throw new Error("Enter a valid time");
+      await updateLog(
+        "exercise",
+        initialLog.id,
+        {
+          ...basePayload,
+          startedAt: parsed.toISOString(),
+          sets: setsPayload,
+        },
+        (res) =>
+          res.prCount && res.prCount > 0
+            ? `${cleanTitle} updated · ${res.prCount} new ${res.prCount === 1 ? "PR" : "PRs"}`
+            : `${cleanTitle} updated`
+      );
+    } else {
+      await createLog(
+        "exercise",
+        {
+          ...basePayload,
+          startedAt: logTimestamp(),
+          sets: setsPayload.length > 0 ? setsPayload : undefined,
+        },
+        (res) =>
+          res.prCount && res.prCount > 0
+            ? `${cleanTitle} logged · ${res.prCount} new ${res.prCount === 1 ? "PR" : "PRs"}`
+            : `${cleanTitle} logged`
+      );
+    }
     onDone();
   }
 
   return (
     <SheetForm
-      submitLabel="Log workout"
+      submitLabel={initialLog ? "Save changes" : "Log workout"}
       onSubmit={submit}
       topSlot={
         <RestTimer
@@ -484,7 +543,7 @@ export function ExerciseForm({
         />
       }
     >
-      {templates.length > 0 ? (
+      {!initialLog && templates.length > 0 ? (
         <div>
           <p className="mb-1.5 px-1 text-foot font-semibold text-secondary">
             Templates
@@ -579,6 +638,16 @@ export function ExerciseForm({
           value={calories}
           onChange={(e) => setCalories(e.target.value)}
         />
+        {initialLog ? (
+          <DateTimeRow
+            label="Time"
+            value={startedAt}
+            todayStr={todayStr}
+            open={openPicker}
+            onToggle={(part) => setOpenPicker((prev) => (prev === part ? null : part))}
+            onChange={setStartedAt}
+          />
+        ) : null}
         <FieldRow
           id="workout-note"
           label="Note"
@@ -650,7 +719,7 @@ export function ExerciseForm({
             Rest
           </Button>
         </div>
-        <Collapsible open={sets.length > 0 && !selectedTemplateId}>
+        <Collapsible open={!initialLog && sets.length > 0 && !selectedTemplateId}>
           <Group>
             <SwitchRow
               label="Save as template"

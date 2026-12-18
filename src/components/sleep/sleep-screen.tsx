@@ -151,6 +151,10 @@ export function SleepScreen() {
                 emptyText="No sleep logged"
                 addLabel="Log sleep"
                 onAdd={() => openLog("sleep")}
+                onEdit={(entry) => {
+                  const log = logs.find((item) => item.id === entry.id);
+                  if (log) openLog("sleep", { sleepLog: log });
+                }}
                 renderDetail={(entry) => {
                   const log = logs.find((item) => item.id === entry.id);
                   return log ? <SessionDetail log={log} /> : null;

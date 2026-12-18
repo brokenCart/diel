@@ -63,7 +63,7 @@ export interface SyncPushResult {
    */
   status: "applied" | "stale" | "rejected" | "failed";
   /** The server's version after the push. Null when the entry is deleted or unknown. */
-  record: SyncLogRecords[keyof SyncLogRecords] | null;
+  record: SyncRecords[SyncCollection] | UserPreferencesDto | null;
   error?: string;
 }
 

@@ -60,7 +60,7 @@ Phases 1-3 (Core Logging, Nutrition Search & Analytics, Offline IndexedDB + Web 
    - Every `/api/*` route (except `/api/health`, `/api/auth/[...all]`, and `/api/cron/reminders`, which checks `CRON_SECRET`) MUST call `requireApiSession()` from `src/lib/session.ts`.
    - Every database query, update, and soft-delete MUST filter by `eq(table.userId, session.user.id)`.
    - Authenticated pages under `src/app/(app)/` rely on `requirePageSession()` in `src/app/(app)/layout.tsx`.
-   - Entry writes in the UI go through `createLog` / `deleteLog` from `useDay()`, which save on the device and queue the change. Do not call `/api/water`, `/api/food`, `/api/exercise`, or `/api/sleep` directly.
+   - Entry and secondary writes in the UI go through `useDay()` (`createLog`, `updateLog`, `deleteLog`, `savePreferences`, `savePreset`, `deletePreset`, `deleteFavorite`, `saveTemplate`, `deleteTemplate`), which save on the device and queue the change. Do not call `/api/water`, `/api/food`, `/api/exercise`, `/api/sleep`, or `/api/preferences` directly.
    - `updatedAt` is server time and drives delta pulls. `editedAt` decides conflicts. Every write to a synced table must set `updatedAt`, and changes to child rows (sets, template exercises) must also update the parent's `updatedAt`.
    - Compute stored columns in `src/lib/health/log-values.ts` and day totals in `src/lib/health/dashboard.ts`, so the server and the offline copy agree.
 4. **Build-Safe Lazy Database & Auth Initialization**:

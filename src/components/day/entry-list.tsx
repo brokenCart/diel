@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { messageOf } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { IconTile, Minus, Plus } from "@/components/ui/icons";
+import { CaretRight, IconTile, Minus, Plus } from "@/components/ui/icons";
 import { useDay } from "./day-provider";
 import type { Entry } from "./entries";
 
@@ -12,6 +12,7 @@ export function EntryRow({
   entry,
   editing,
   onDelete,
+  onEdit,
   deleting,
   fresh = false,
   detail,
@@ -19,10 +20,40 @@ export function EntryRow({
   entry: Entry;
   editing: boolean;
   onDelete: () => void;
+  onEdit?: () => void;
   deleting: boolean;
   fresh?: boolean;
   detail?: ReactNode;
 }) {
+  const headerContent = (
+    <>
+      <div className="min-w-0 flex-1 text-left">
+        <div className="truncate text-headline font-semibold">{entry.title}</div>
+        <div className="text-foot tabular-nums text-secondary">
+          {entry.subtitle}
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <div className="text-headline font-semibold tabular-nums">
+          {entry.value}
+          {entry.unit ? (
+            <span className="text-foot font-medium text-secondary">
+              {" "}
+              {entry.unit}
+            </span>
+          ) : null}
+        </div>
+        {onEdit && !editing ? (
+          <CaretRight
+            weight="bold"
+            aria-hidden="true"
+            className="size-3.5 text-secondary transition-transform duration-200 ease-ios group-hover:translate-x-0.5"
+          />
+        ) : null}
+      </div>
+    </>
+  );
+
   return (
     <li
       className={cn(
@@ -53,23 +84,19 @@ export function EntryRow({
       </div>
       <IconTile domain={entry.domain} icon={entry.icon} className="my-3 mr-3" />
       <div className="min-w-0 flex-1 border-b border-separator py-3 pr-4">
-        <div className="flex items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-headline font-semibold">{entry.title}</div>
-            <div className="text-foot tabular-nums text-secondary">
-              {entry.subtitle}
-            </div>
-          </div>
-          <div className="shrink-0 text-headline font-semibold tabular-nums">
-            {entry.value}
-            {entry.unit ? (
-              <span className="text-foot font-medium text-secondary">
-                {" "}
-                {entry.unit}
-              </span>
-            ) : null}
-          </div>
-        </div>
+        {onEdit ? (
+          <button
+            type="button"
+            onClick={onEdit}
+            disabled={editing || deleting}
+            aria-label={`Edit ${entry.title}, ${entry.value}${entry.unit ? ` ${entry.unit}` : ""}`}
+            className="group -mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-xl px-2 py-0.5 transition-colors duration-150 hover:bg-fill/50 active:bg-fill disabled:hover:bg-transparent"
+          >
+            {headerContent}
+          </button>
+        ) : (
+          <div className="flex items-center gap-3">{headerContent}</div>
+        )}
         {detail}
       </div>
     </li>
@@ -83,6 +110,7 @@ export function EntryList({
   emptyText,
   addLabel,
   onAdd,
+  onEdit,
   renderDetail,
 }: {
   title: string;
@@ -92,6 +120,7 @@ export function EntryList({
   emptyText: string;
   addLabel: string;
   onAdd: () => void;
+  onEdit?: (entry: Entry) => void;
   renderDetail?: (entry: Entry) => ReactNode;
 }) {
   const { dateStr, deleteLog, notifyError } = useDay();
@@ -179,6 +208,7 @@ export function EntryList({
                   deleting={deletingId === entry.id}
                   fresh={freshSet.has(key)}
                   onDelete={() => handleDelete(entry)}
+                  onEdit={onEdit ? () => onEdit(entry) : undefined}
                   detail={renderDetail?.(entry)}
                 />
               );

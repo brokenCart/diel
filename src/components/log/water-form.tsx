@@ -1,24 +1,39 @@
 "use client";
 
 import { useState } from "react";
-import { sendJson } from "@/lib/api-client";
+import { toLocalDateTimeInput } from "@/lib/health/dates";
 import {
   BEVERAGE_LABELS,
   BEVERAGE_TYPES,
   computeEffectiveMl,
   type BeverageType,
 } from "@/lib/health/hydration";
-import { formatVolume, toCanonicalVolumeMl, volumeUnit } from "@/lib/health/units";
+import {
+  displayVolumeValue,
+  formatVolume,
+  toCanonicalVolumeMl,
+  volumeUnit,
+} from "@/lib/health/units";
+import type { WaterLogDto } from "@/lib/types";
 import { useDay } from "@/components/day/day-provider";
 import { Chip, FieldRow, Group, HeroNumberInput } from "@/components/ui/form";
 import { BEVERAGE_ICONS, Minus, Plus } from "@/components/ui/icons";
+import { DateTimeRow, type DateTimePart } from "./date-time-row";
 import { ChipRow, SheetForm } from "./sheet-form";
 
-function useDrink() {
+function useDrink(initial?: WaterLogDto) {
   const { unitSystem } = useDay();
   const imperial = unitSystem === "imperial";
-  const [amount, setAmount] = useState(imperial ? "8" : "250");
-  const [beverage, setBeverage] = useState<BeverageType>("water");
+  const [amount, setAmount] = useState(() =>
+    initial
+      ? String(displayVolumeValue(initial.amountMl, unitSystem))
+      : imperial
+        ? "8"
+        : "250"
+  );
+  const [beverage, setBeverage] = useState<BeverageType>(
+    (initial?.beverageType as BeverageType) ?? "water"
+  );
   const amountMl = toCanonicalVolumeMl(Number(amount) || 0, unitSystem);
   return {
     unitSystem,
@@ -98,30 +113,66 @@ function assertAmount(amountMl: number) {
   if (amountMl <= 0) throw new Error("Enter an amount above 0");
 }
 
-export function WaterForm({ onDone }: { onDone: () => void }) {
-  const { createLog, logTimestamp } = useDay();
-  const drink = useDrink();
-  const [notes, setNotes] = useState("");
+export function WaterForm({
+  onDone,
+  initialLog,
+}: {
+  onDone: () => void;
+  initialLog?: WaterLogDto;
+}) {
+  const { createLog, updateLog, logTimestamp, todayStr } = useDay();
+  const drink = useDrink(initialLog);
+  const [notes, setNotes] = useState(initialLog?.notes ?? "");
+  const [loggedAt, setLoggedAt] = useState(() =>
+    initialLog ? toLocalDateTimeInput(initialLog.loggedAt) : ""
+  );
+  const [openPicker, setOpenPicker] = useState<DateTimePart | null>(null);
 
   async function submit() {
     assertAmount(drink.amountMl);
-    await createLog(
-      "water",
-      {
-        amountMl: drink.amountMl,
-        beverageType: drink.beverage,
-        loggedAt: logTimestamp(),
-        notes: notes.trim() || null,
-      },
-      `${formatVolume(drink.amountMl, drink.unitSystem)} logged`
-    );
+    if (initialLog) {
+      const parsed = new Date(loggedAt);
+      if (Number.isNaN(parsed.getTime())) throw new Error("Enter a valid time");
+      await updateLog(
+        "water",
+        initialLog.id,
+        {
+          amountMl: drink.amountMl,
+          beverageType: drink.beverage,
+          loggedAt: parsed.toISOString(),
+          notes: notes.trim() || null,
+        },
+        "Drink updated"
+      );
+    } else {
+      await createLog(
+        "water",
+        {
+          amountMl: drink.amountMl,
+          beverageType: drink.beverage,
+          loggedAt: logTimestamp(),
+          notes: notes.trim() || null,
+        },
+        `${formatVolume(drink.amountMl, drink.unitSystem)} logged`
+      );
+    }
     onDone();
   }
 
   return (
-    <SheetForm submitLabel="Log drink" onSubmit={submit}>
+    <SheetForm submitLabel={initialLog ? "Save changes" : "Log drink"} onSubmit={submit}>
       <DrinkFields drink={drink} />
       <Group>
+        {initialLog ? (
+          <DateTimeRow
+            label="Time"
+            value={loggedAt}
+            todayStr={todayStr}
+            open={openPicker}
+            onToggle={(part) => setOpenPicker((prev) => (prev === part ? null : part))}
+            onChange={setLoggedAt}
+          />
+        ) : null}
         <FieldRow
           id="drink-note"
           label="Note"
@@ -136,18 +187,17 @@ export function WaterForm({ onDone }: { onDone: () => void }) {
 }
 
 export function PresetForm({ onDone }: { onDone: () => void }) {
-  const { refresh, notify } = useDay();
+  const { savePreset, notify } = useDay();
   const drink = useDrink();
   const [label, setLabel] = useState("");
 
   async function submit() {
     assertAmount(drink.amountMl);
-    await sendJson("/api/water/presets", "POST", "Could not save preset", {
+    await savePreset({
       label: label.trim(),
       amountMl: drink.amountMl,
       beverageType: drink.beverage,
     });
-    await refresh();
     notify("Preset saved");
     onDone();
   }

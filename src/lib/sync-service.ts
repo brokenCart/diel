@@ -6,6 +6,7 @@ import {
   favoriteMeals,
   foodLogs,
   sleepLogs,
+  userPreferences,
   waterLogs,
   waterPresets,
   workoutSets,
@@ -31,10 +32,13 @@ import type { SyncPushResult } from "@/lib/sync-types";
 import { ensureUserPreferences, ensureWaterPresets } from "@/lib/user-defaults";
 import {
   LOG_SCHEMAS,
+  SECONDARY_SCHEMAS,
   type LogInput,
+  type SecondaryInput,
   type SyncDomain,
   type SyncMutation,
 } from "@/lib/validators/sync";
+import type { UserPreferencesDto } from "@/lib/types";
 
 const PAGE_SIZE = 500;
 
@@ -133,11 +137,15 @@ async function activeSets(
   return groupBy(rows, (row) => row.exerciseLogId);
 }
 
-async function activeTemplateExercises(userId: string, templateIds: string[]) {
+async function activeTemplateExercises(
+  userId: string,
+  templateIds: string[],
+  executor: Pick<typeof db, "select"> = db
+) {
   if (templateIds.length === 0) {
     return new Map<string, (typeof workoutTemplateExercises.$inferSelect)[]>();
   }
-  const rows = await db
+  const rows = await executor
     .select()
     .from(workoutTemplateExercises)
     .where(
@@ -149,6 +157,23 @@ async function activeTemplateExercises(userId: string, templateIds: string[]) {
     )
     .orderBy(asc(workoutTemplateExercises.sortOrder));
   return groupBy(rows, (row) => row.templateId);
+}
+
+function toPreferencesDto(prefs: typeof userPreferences.$inferSelect): UserPreferencesDto {
+  return {
+    userId: prefs.userId,
+    unitSystem: prefs.unitSystem === "imperial" ? "imperial" : "metric",
+    timezone: prefs.timezone,
+    waterGoalMl: prefs.waterGoalMl,
+    calorieGoalKcal: prefs.calorieGoalKcal,
+    proteinGoalG: prefs.proteinGoalG,
+    carbsGoalG: prefs.carbsGoalG,
+    fatGoalG: prefs.fatGoalG,
+    exerciseGoalMinutes: prefs.exerciseGoalMinutes,
+    sleepGoalMinutes: prefs.sleepGoalMinutes,
+    dynamicHydrationEnabled: prefs.dynamicHydrationEnabled,
+    hydrationMlPerExerciseMin: prefs.hydrationMlPerExerciseMin,
+  };
 }
 
 export async function pullChanges(userId: string, cursor: SyncCursor) {
@@ -212,20 +237,7 @@ export async function pullChanges(userId: string, cursor: SyncCursor) {
         }))
       ),
     },
-    preferences: {
-      userId: prefs.userId,
-      unitSystem: prefs.unitSystem,
-      timezone: prefs.timezone,
-      waterGoalMl: prefs.waterGoalMl,
-      calorieGoalKcal: prefs.calorieGoalKcal,
-      proteinGoalG: prefs.proteinGoalG,
-      carbsGoalG: prefs.carbsGoalG,
-      fatGoalG: prefs.fatGoalG,
-      exerciseGoalMinutes: prefs.exerciseGoalMinutes,
-      sleepGoalMinutes: prefs.sleepGoalMinutes,
-      dynamicHydrationEnabled: prefs.dynamicHydrationEnabled,
-      hydrationMlPerExerciseMin: prefs.hydrationMlPerExerciseMin,
-    },
+    preferences: toPreferencesDto(prefs),
     cursor: next.cursor,
     hasMore: next.hasMore,
   };
@@ -390,10 +402,371 @@ async function writeUpsert(
   }
 }
 
+async function applyPreferencesMutation(
+  userId: string,
+  mutation: SyncMutation
+): Promise<SyncPushResult> {
+  const result = SECONDARY_SCHEMAS.preferences.safeParse(mutation.data);
+  if (!result.success) {
+    return {
+      id: mutation.id,
+      status: "rejected",
+      record: null,
+      error: result.error.issues[0]?.message ?? "Invalid settings",
+    };
+  }
+  await ensureUserPreferences(userId);
+  const now = new Date();
+  return db.transaction(async (tx) => {
+    await tx
+      .select({ userId: userPreferences.userId })
+      .from(userPreferences)
+      .where(eq(userPreferences.userId, userId))
+      .for("update")
+      .limit(1);
+
+    const [updated] = await tx
+      .update(userPreferences)
+      .set({
+        ...result.data,
+        updatedAt: now,
+      })
+      .where(eq(userPreferences.userId, userId))
+      .returning();
+
+    return {
+      id: mutation.id,
+      status: "applied",
+      record: toPreferencesDto(updated),
+    };
+  });
+}
+
+async function applyPresetMutation(
+  userId: string,
+  mutation: SyncMutation
+): Promise<SyncPushResult> {
+  const { op, id } = mutation;
+  const now = new Date();
+  const editedAt = clampEditedAt(mutation.editedAt, now);
+
+  let data: SecondaryInput<"presets"> | null = null;
+  if (op === "upsert") {
+    const parsed = SECONDARY_SCHEMAS.presets.safeParse(mutation.data);
+    if (!parsed.success) {
+      return {
+        id,
+        status: "rejected",
+        record: null,
+        error: parsed.error.issues[0]?.message ?? "Invalid preset",
+      };
+    }
+    data = parsed.data;
+  }
+
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({
+        userId: waterPresets.userId,
+        updatedAt: waterPresets.updatedAt,
+        deletedAt: waterPresets.deletedAt,
+        sortOrder: waterPresets.sortOrder,
+      })
+      .from(waterPresets)
+      .where(eq(waterPresets.id, id))
+      .for("update")
+      .limit(1);
+
+    if (existing && existing.userId !== userId) {
+      return { id, status: "rejected", record: null, error: "Entry id is in use" };
+    }
+
+    const outcome = resolveConflict(existing?.updatedAt ?? null, editedAt);
+    if (outcome === "apply") {
+      if (data) {
+        let sortOrder = data.sortOrder ?? existing?.sortOrder;
+        if (sortOrder === undefined) {
+          const current = await tx
+            .select({ id: waterPresets.id })
+            .from(waterPresets)
+            .where(and(eq(waterPresets.userId, userId), isNull(waterPresets.deletedAt)));
+          sortOrder = current.length;
+        }
+        const values = {
+          label: data.label,
+          amountMl: data.amountMl,
+          beverageType: data.beverageType,
+          sortOrder,
+          updatedAt: now,
+          deletedAt: null,
+        };
+        if (existing) {
+          await tx
+            .update(waterPresets)
+            .set(values)
+            .where(and(eq(waterPresets.id, id), eq(waterPresets.userId, userId)));
+        } else {
+          await tx.insert(waterPresets).values({ id, userId, ...values });
+        }
+      } else if (existing && !existing.deletedAt) {
+        await tx
+          .update(waterPresets)
+          .set({ deletedAt: now, updatedAt: now })
+          .where(and(eq(waterPresets.id, id), eq(waterPresets.userId, userId)));
+      }
+    }
+
+    const [row] = await tx
+      .select()
+      .from(waterPresets)
+      .where(
+        and(
+          eq(waterPresets.id, id),
+          eq(waterPresets.userId, userId),
+          isNull(waterPresets.deletedAt)
+        )
+      )
+      .limit(1);
+
+    return {
+      id,
+      status: outcome === "stale" ? "stale" : "applied",
+      record: row ? (toRecord(row) as unknown as SyncPushResult["record"]) : null,
+    };
+  });
+}
+
+async function applyFavoriteMutation(
+  userId: string,
+  mutation: SyncMutation
+): Promise<SyncPushResult> {
+  const { op, id } = mutation;
+  const now = new Date();
+  const editedAt = clampEditedAt(mutation.editedAt, now);
+
+  let data: SecondaryInput<"favorites"> | null = null;
+  if (op === "upsert") {
+    const parsed = SECONDARY_SCHEMAS.favorites.safeParse(mutation.data);
+    if (!parsed.success) {
+      return {
+        id,
+        status: "rejected",
+        record: null,
+        error: parsed.error.issues[0]?.message ?? "Invalid favorite",
+      };
+    }
+    data = parsed.data;
+  }
+
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({
+        userId: favoriteMeals.userId,
+        updatedAt: favoriteMeals.updatedAt,
+        deletedAt: favoriteMeals.deletedAt,
+      })
+      .from(favoriteMeals)
+      .where(eq(favoriteMeals.id, id))
+      .for("update")
+      .limit(1);
+
+    if (existing && existing.userId !== userId) {
+      return { id, status: "rejected", record: null, error: "Entry id is in use" };
+    }
+
+    const outcome = resolveConflict(existing?.updatedAt ?? null, editedAt);
+    if (outcome === "apply") {
+      if (data) {
+        const values = {
+          name: data.name,
+          mealType: data.mealType,
+          calories: data.calories,
+          proteinG: data.proteinG,
+          carbsG: data.carbsG,
+          fatG: data.fatG,
+          fiberG: data.fiberG,
+          servingSize: data.servingSize ?? null,
+          servingUnit: data.servingUnit ?? null,
+          updatedAt: now,
+          deletedAt: null,
+        };
+        if (existing) {
+          await tx
+            .update(favoriteMeals)
+            .set(values)
+            .where(and(eq(favoriteMeals.id, id), eq(favoriteMeals.userId, userId)));
+        } else {
+          await tx.insert(favoriteMeals).values({ id, userId, ...values });
+        }
+      } else if (existing && !existing.deletedAt) {
+        await tx
+          .update(favoriteMeals)
+          .set({ deletedAt: now, updatedAt: now })
+          .where(and(eq(favoriteMeals.id, id), eq(favoriteMeals.userId, userId)));
+      }
+    }
+
+    const [row] = await tx
+      .select()
+      .from(favoriteMeals)
+      .where(
+        and(
+          eq(favoriteMeals.id, id),
+          eq(favoriteMeals.userId, userId),
+          isNull(favoriteMeals.deletedAt)
+        )
+      )
+      .limit(1);
+
+    return {
+      id,
+      status: outcome === "stale" ? "stale" : "applied",
+      record: row ? (toRecord(row) as unknown as SyncPushResult["record"]) : null,
+    };
+  });
+}
+
+async function applyTemplateMutation(
+  userId: string,
+  mutation: SyncMutation
+): Promise<SyncPushResult> {
+  const { op, id } = mutation;
+  const now = new Date();
+  const editedAt = clampEditedAt(mutation.editedAt, now);
+
+  let data: SecondaryInput<"templates"> | null = null;
+  if (op === "upsert") {
+    const parsed = SECONDARY_SCHEMAS.templates.safeParse(mutation.data);
+    if (!parsed.success) {
+      return {
+        id,
+        status: "rejected",
+        record: null,
+        error: parsed.error.issues[0]?.message ?? "Invalid template",
+      };
+    }
+    data = parsed.data;
+  }
+
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({
+        userId: workoutTemplates.userId,
+        updatedAt: workoutTemplates.updatedAt,
+        deletedAt: workoutTemplates.deletedAt,
+      })
+      .from(workoutTemplates)
+      .where(eq(workoutTemplates.id, id))
+      .for("update")
+      .limit(1);
+
+    if (existing && existing.userId !== userId) {
+      return { id, status: "rejected", record: null, error: "Entry id is in use" };
+    }
+
+    const outcome = resolveConflict(existing?.updatedAt ?? null, editedAt);
+    if (outcome === "apply") {
+      if (data) {
+        const values = {
+          name: data.name,
+          description: data.description ?? null,
+          category: data.category,
+          updatedAt: now,
+          deletedAt: null,
+        };
+        if (existing) {
+          await tx
+            .update(workoutTemplates)
+            .set(values)
+            .where(and(eq(workoutTemplates.id, id), eq(workoutTemplates.userId, userId)));
+        } else {
+          await tx.insert(workoutTemplates).values({ id, userId, ...values });
+        }
+        await tx
+          .update(workoutTemplateExercises)
+          .set({ deletedAt: now, updatedAt: now })
+          .where(
+            and(
+              eq(workoutTemplateExercises.templateId, id),
+              eq(workoutTemplateExercises.userId, userId),
+              isNull(workoutTemplateExercises.deletedAt)
+            )
+          );
+        await tx.insert(workoutTemplateExercises).values(
+          data.exercises.map((ex, index) => ({
+            templateId: id,
+            userId,
+            exerciseName: ex.exerciseName,
+            targetSets: ex.targetSets,
+            targetReps: ex.targetReps,
+            targetWeightKg: ex.targetWeightKg ?? null,
+            restSeconds: ex.restSeconds ?? 90,
+            sortOrder: ex.sortOrder ?? index,
+            updatedAt: now,
+          }))
+        );
+      } else if (existing && !existing.deletedAt) {
+        await tx
+          .update(workoutTemplates)
+          .set({ deletedAt: now, updatedAt: now })
+          .where(and(eq(workoutTemplates.id, id), eq(workoutTemplates.userId, userId)));
+        await tx
+          .update(workoutTemplateExercises)
+          .set({ deletedAt: now, updatedAt: now })
+          .where(
+            and(
+              eq(workoutTemplateExercises.templateId, id),
+              eq(workoutTemplateExercises.userId, userId),
+              isNull(workoutTemplateExercises.deletedAt)
+            )
+          );
+      }
+    }
+
+    const [row] = await tx
+      .select()
+      .from(workoutTemplates)
+      .where(
+        and(
+          eq(workoutTemplates.id, id),
+          eq(workoutTemplates.userId, userId),
+          isNull(workoutTemplates.deletedAt)
+        )
+      )
+      .limit(1);
+
+    const record = row
+      ? {
+          ...toRecord(row),
+          exercises: (await activeTemplateExercises(userId, [id], tx)).get(id) ?? [],
+        }
+      : null;
+
+    return {
+      id,
+      status: outcome === "stale" ? "stale" : "applied",
+      record: record as unknown as SyncPushResult["record"],
+    };
+  });
+}
+
 async function applyMutation(
   userId: string,
   mutation: SyncMutation
 ): Promise<SyncPushResult> {
+  if (mutation.domain === "preferences") {
+    return applyPreferencesMutation(userId, mutation);
+  }
+  if (mutation.domain === "presets") {
+    return applyPresetMutation(userId, mutation);
+  }
+  if (mutation.domain === "favorites") {
+    return applyFavoriteMutation(userId, mutation);
+  }
+  if (mutation.domain === "templates") {
+    return applyTemplateMutation(userId, mutation);
+  }
+
   const { domain, op, id } = mutation;
   const now = new Date();
   const editedAt = clampEditedAt(mutation.editedAt, now);

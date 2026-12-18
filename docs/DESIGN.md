@@ -152,7 +152,7 @@ User-provided AI API keys (Phase 4) will be encrypted server-side using AES-256-
 ### 4.4 Offline Sync
 - **Local first**: the UI reads and writes one IndexedDB database per user (`src/lib/offline/`). Browsers that block IndexedDB fall back to the REST API.
 - **Shared math**: `src/lib/health/dashboard.ts` and `src/lib/health/log-values.ts` run on both the server and the client, so numbers match before and after a sync.
-- **Queue**: water, food, exercise, and sleep entries are queued in `outbox`, one change per entry. Presets, favorites, templates, and preferences are readable offline but need a connection to change.
+- **Queue**: water, food, exercise, sleep entries (creates, edits, deletes), water presets, favorite meals, workout templates, and preference patches are queued in `outbox`, one item per entry (preference patches merge under a single id). Reminders and account auth still require a connection.
 - **Pull (`GET /api/sync`)**: rows changed since an opaque cursor, 500 per table and page. Once every table is read, the cursor steps back to 30 seconds before the pull began, so rows from slow transactions are not missed.
 - **Push (`POST /api/sync`)**: up to 50 changes. Each is applied on its own and returns `applied`, `stale`, `rejected`, or `failed` with the server's record. The newest `editedAt` wins, and clocks running ahead are limited to server time.
 - **Accounts**: every request names the account the queue belongs to. A mismatch with the session returns `409`, so one user's entries never reach another account.

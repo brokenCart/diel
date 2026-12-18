@@ -11,6 +11,7 @@ import {
 } from "@/lib/validators/food";
 import { updatePreferencesSchema } from "@/lib/validators/preferences";
 import { createSleepLogSchema } from "@/lib/validators/sleep";
+import { PREFERENCES_SYNC_ID, syncMutationSchema } from "@/lib/validators/sync";
 import { createWaterLogSchema } from "@/lib/validators/water";
 
 describe("Zod domain validators", () => {
@@ -168,5 +169,59 @@ describe("Zod domain validators", () => {
         templateId: "550e8400-e29b-41d4-a716-446655440000",
       }).success
     ).toBe(true);
+  });
+
+  it("validates secondary sync mutations and preferences constraints", () => {
+    const nowIso = "2026-12-18T10:00:00.000Z";
+    const id = "550e8400-e29b-41d4-a716-446655440000";
+
+    for (const domain of ["presets", "favorites", "templates"] as const) {
+      expect(
+        syncMutationSchema.safeParse({
+          domain,
+          op: "upsert",
+          id,
+          editedAt: nowIso,
+          data: {},
+        }).success
+      ).toBe(true);
+      expect(
+        syncMutationSchema.safeParse({
+          domain,
+          op: "delete",
+          id: "not-a-uuid",
+          editedAt: nowIso,
+        }).success
+      ).toBe(false);
+    }
+
+    expect(
+      syncMutationSchema.safeParse({
+        domain: "preferences",
+        op: "upsert",
+        id: PREFERENCES_SYNC_ID,
+        editedAt: nowIso,
+        data: { waterGoalMl: 3000 },
+      }).success
+    ).toBe(true);
+
+    expect(
+      syncMutationSchema.safeParse({
+        domain: "preferences",
+        op: "delete",
+        id: PREFERENCES_SYNC_ID,
+        editedAt: nowIso,
+      }).success
+    ).toBe(false);
+
+    expect(
+      syncMutationSchema.safeParse({
+        domain: "preferences",
+        op: "upsert",
+        id,
+        editedAt: nowIso,
+        data: { waterGoalMl: 3000 },
+      }).success
+    ).toBe(false);
   });
 });

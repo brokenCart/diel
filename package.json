@@ -17,6 +17,7 @@
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
     "@serwist/turbopack": "^9.6.0",
+    "@zxing/library": "^0.23.0",
     "better-auth": "^1.4.0",
     "clsx": "^2.1.1",
     "dexie": "^4.4.7",

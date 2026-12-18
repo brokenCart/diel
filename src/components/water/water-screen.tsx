@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { messageOf, sendJson } from "@/lib/api-client";
+import { messageOf } from "@/lib/api-client";
 import {
   displayVolumeValue,
   formatNumber,
@@ -71,7 +71,7 @@ function WaterHero({
 }
 
 function Presets({ presets }: { presets: WaterPresetDto[] }) {
-  const { unitSystem, refresh, notifyError } = useDay();
+  const { unitSystem, deletePreset, notifyError } = useDay();
   const { openLog } = useLog();
   const { busy, logPreset } = useQuickLog();
   const [editing, setEditing] = useState(false);
@@ -79,12 +79,7 @@ function Presets({ presets }: { presets: WaterPresetDto[] }) {
 
   async function removePreset(preset: WaterPresetDto) {
     try {
-      await sendJson(
-        `/api/water/presets?id=${preset.id}`,
-        "DELETE",
-        "Could not delete preset"
-      );
-      await refresh();
+      await deletePreset(preset.id);
     } catch (err) {
       notifyError(messageOf(err, "Could not delete preset"));
     }
@@ -194,6 +189,10 @@ export function WaterScreen() {
               emptyText="No drinks logged"
               addLabel="Log drink"
               onAdd={() => openLog("water")}
+              onEdit={(entry) => {
+                const log = data.summary.water.logs.find((item) => item.id === entry.id);
+                if (log) openLog("water", { waterLog: log });
+              }}
             />
           </FlowItem>
         </div>

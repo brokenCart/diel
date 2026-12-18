@@ -1,7 +1,9 @@
 "use client";
 
+import { liveQuery } from "dexie";
 import { useEffect, useState } from "react";
-import { messageOf, sendJson } from "@/lib/api-client";
+import { messageOf } from "@/lib/api-client";
+import { readPersonalRecords } from "@/lib/offline/analytics";
 import {
   resolveExerciseGuide,
   type ExerciseGuide,
@@ -115,19 +117,14 @@ function ExerciseHero({ data }: { data: DashboardResponseDto }) {
 }
 
 function Templates({ templates }: { templates: WorkoutTemplateDto[] }) {
-  const { refresh, notifyError } = useDay();
+  const { deleteTemplate, notifyError } = useDay();
   const { openLog } = useLog();
   const [editing, setEditing] = useState(false);
   const isEditing = editing && templates.length > 0;
 
   async function removeTemplate(template: WorkoutTemplateDto) {
     try {
-      await sendJson(
-        `/api/exercise/templates/${template.id}`,
-        "DELETE",
-        "Could not delete template"
-      );
-      await refresh();
+      await deleteTemplate(template.id);
     } catch (err) {
       notifyError(messageOf(err, "Could not delete template"));
     }
@@ -439,7 +436,7 @@ function WorkoutDetail({
 }
 
 export function ExerciseScreen() {
-  const { unitSystem, templates, data } = useDay();
+  const { unitSystem, templates, data, offlineDb } = useDay();
   const { openLog } = useLog();
   const [records, setRecords] = useState<PersonalRecordDto[]>([]);
   const [activeGuide, setActiveGuide] = useState<GuideSheetEntry | null>(null);
@@ -462,6 +459,14 @@ export function ExerciseScreen() {
   }
 
   useEffect(() => {
+    if (offlineDb) {
+      const subscription = liveQuery(() => readPersonalRecords(offlineDb)).subscribe({
+        next: (next) => {
+          if (next) setRecords(next);
+        },
+      });
+      return () => subscription.unsubscribe();
+    }
     if (!data) return;
     let active = true;
     void (async () => {
@@ -479,7 +484,7 @@ export function ExerciseScreen() {
     return () => {
       active = false;
     };
-  }, [data]);
+  }, [offlineDb, data]);
 
   return (
     <>
@@ -523,6 +528,10 @@ export function ExerciseScreen() {
                     emptyText="No workouts logged"
                     addLabel="Log workout"
                     onAdd={() => openLog("exercise")}
+                    onEdit={(entry) => {
+                      const log = logs.find((item) => item.id === entry.id);
+                      if (log) openLog("exercise", { exerciseLog: log });
+                    }}
                     renderDetail={(entry) => {
                       const log = logs.find((item) => item.id === entry.id);
                       return log ? (

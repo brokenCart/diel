@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildAnalytics,
   buildCrossDomainCorrelations,
   buildDateRange,
   computeDomainStats,
@@ -7,6 +8,7 @@ import {
   rangeToDays,
   type AnalyticsDayInput,
 } from "@/lib/health/analytics";
+import { APP_CONFIG } from "@/lib/config";
 
 describe("analytics helpers", () => {
   it("builds inclusive chronological date ranges and maps range keys", () => {
@@ -193,5 +195,76 @@ describe("analytics helpers", () => {
     expect(volumeInsights[0].yMetric).toBe("volume_kg");
     expect(volumeInsights[1].yMetric).toBe("volume_kg");
     expect(volumeInsights[0].buckets[0].averageY).toBe(2100);
+  });
+
+  it("builds full analytics summaries including dynamic water goals and macros", () => {
+    const result = buildAnalytics({
+      range: "7d",
+      endDateStr: "2026-12-18",
+      tzOffsetMinutes: 0,
+      preferences: { userId: "u1", ...APP_CONFIG.defaultGoals },
+      water: [
+        { loggedAt: "2026-12-17T10:00:00.000Z", effectiveMl: 2500 },
+        { loggedAt: "2026-12-18T10:00:00.000Z", effectiveMl: 2800 },
+      ],
+      food: [
+        {
+          loggedAt: "2026-12-17T12:00:00.000Z",
+          calories: 2000,
+          proteinG: 140,
+          carbsG: 200,
+          fatG: 60,
+          fiberG: 25,
+        },
+        {
+          loggedAt: "2026-12-18T12:00:00.000Z",
+          calories: 2200,
+          proteinG: 160,
+          carbsG: 220,
+          fatG: 70,
+          fiberG: 35,
+        },
+      ],
+      exercise: [
+        {
+          startedAt: "2026-12-18T08:00:00.000Z",
+          durationMinutes: 50,
+          caloriesBurned: 400,
+          sets: [
+            { reps: 5, weightKg: 80, isWarmup: false, isPr: true },
+            { reps: 5, weightKg: 40, isWarmup: true, isPr: false },
+          ],
+        },
+      ],
+      sleep: [
+        {
+          sleepDate: "2026-12-18",
+          durationMinutes: 480,
+          isNap: false,
+          qualityRating: 5,
+        },
+        {
+          sleepDate: "2026-12-18",
+          durationMinutes: 30,
+          isNap: true,
+          qualityRating: 3,
+        },
+      ],
+    });
+
+    expect(result.startDate).toBe("2026-12-12");
+    expect(result.days).toHaveLength(7);
+    // 2026-12-18 goal: 2500 + 50 * 12 = 3100, so 2800 does not meet dynamic goal; 2026-12-17 meets 2500.
+    expect(result.summary.water.goalMetDays).toBe(1);
+    expect(result.summary.food.avgProteinG).toBe(150);
+    expect(result.summary.food.avgCarbsG).toBe(210);
+    expect(result.summary.food.avgFatG).toBe(65);
+    expect(result.summary.food.avgFiberG).toBe(30);
+    expect(result.summary.exercise.totalWorkouts).toBe(1);
+    expect(result.summary.exercise.totalVolumeKg).toBe(400);
+    expect(result.summary.exercise.totalPrs).toBe(1);
+    expect(result.summary.sleep.avgQuality).toBe(4);
+    expect(result.summary.sleep.totalNapMinutes).toBe(30);
+    expect(result.correlations).toHaveLength(3);
   });
 });

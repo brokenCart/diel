@@ -1,8 +1,11 @@
 "use client";
 
+import { liveQuery } from "dexie";
 import Link from "next/link";
 import { useEffect, useState, type CSSProperties } from "react";
 import { formatReadableDate } from "@/lib/health/dates";
+import { readAnalytics } from "@/lib/offline/analytics";
+import type { SyncFailure } from "@/lib/offline/sync";
 import {
   formatDuration,
   formatNumber,
@@ -44,8 +47,14 @@ function DeltaBadge({ delta }: { delta: number | null }) {
   );
 }
 
+const LOAD_ERRORS: Record<SyncFailure, string> = {
+  offline: "Could not load trends. Check your connection.",
+  "signed-out": "You are signed out. Sign in to load trends.",
+  server: "Could not load trends",
+};
+
 export function TrendsScreen() {
-  const { user, dateStr, todayStr, unitSystem, sync } = useDay();
+  const { user, dateStr, todayStr, unitSystem, offlineDb, sync } = useDay();
   const { flush } = sync;
   const [range, setRange] = useState<AnalyticsRange>("30d");
   const [data, setData] = useState<AnalyticsResponseDto | null>(null);
@@ -61,11 +70,27 @@ export function TrendsScreen() {
   const anchorDate = dateStr <= todayStr ? dateStr : todayStr;
 
   useEffect(() => {
-    let active = true;
     const tzOffset = new Date().getTimezoneOffset();
+    if (offlineDb) {
+      const subscription = liveQuery(() =>
+        readAnalytics(offlineDb, range, anchorDate, tzOffset)
+      ).subscribe({
+        next: (next) => {
+          if (next) {
+            setData(next);
+            setError(null);
+          }
+        },
+        error: () => {
+          setError("Could not load trends");
+        },
+      });
+      return () => subscription.unsubscribe();
+    }
+
+    let active = true;
     void (async () => {
       try {
-        // Trends are computed on the server, so entries waiting here go first.
         await flush().catch(() => undefined);
         const res = await fetch(
           `/api/analytics?range=${range}&date=${encodeURIComponent(
@@ -96,7 +121,13 @@ export function TrendsScreen() {
     return () => {
       active = false;
     };
-  }, [range, anchorDate, reloadKey, flush]);
+  }, [offlineDb, range, anchorDate, reloadKey, flush]);
+
+  const displayedError =
+    error ??
+    (offlineDb && !data && sync.status !== "syncing" && sync.status !== "synced"
+      ? LOAD_ERRORS[sync.status]
+      : null);
 
   const subtitle = data
     ? `${formatReadableDate(data.startDate)} to ${formatReadableDate(data.endDate)}`
@@ -113,7 +144,7 @@ export function TrendsScreen() {
   const switching =
     data !== null &&
     (data.range !== range || data.endDate !== anchorDate) &&
-    error === null;
+    displayedError === null;
 
   return (
     <PageTransition>
@@ -148,11 +179,18 @@ export function TrendsScreen() {
           </div>
         </header>
 
-        {error ? (
-          <ErrorNote onRetry={() => setReloadKey((k) => k + 1)}>{error}</ErrorNote>
+        {displayedError ? (
+          <ErrorNote
+            onRetry={() => {
+              if (offlineDb) void sync.sync();
+              else setReloadKey((k) => k + 1);
+            }}
+          >
+            {displayedError}
+          </ErrorNote>
         ) : null}
 
-        {!data && !error ? (
+        {!data && !displayedError ? (
           <div aria-busy="true" aria-label="Loading trends" className="space-y-6">
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4 xl:gap-5">
               {[0, 1, 2, 3].map((i) => (

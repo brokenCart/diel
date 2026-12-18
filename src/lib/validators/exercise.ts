@@ -55,6 +55,7 @@ export const workoutTemplateExerciseInputSchema = z.object({
 });
 
 export const createWorkoutTemplateSchema = z.object({
+  id: z.string().uuid().optional(),
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(500).optional().nullable(),
   category: z.enum(EXERCISE_CATEGORIES).default("strength"),

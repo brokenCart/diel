@@ -390,6 +390,21 @@ export function TodayScreen() {
                 emptyText="Nothing logged"
                 addLabel="Log"
                 onAdd={() => openLog("menu")}
+                onEdit={(entry) => {
+                  if (entry.domain === "water") {
+                    const log = data.summary.water.logs.find((item) => item.id === entry.id);
+                    if (log) openLog("water", { waterLog: log });
+                  } else if (entry.domain === "food") {
+                    const log = data.summary.food.logs.find((item) => item.id === entry.id);
+                    if (log) openLog("food", { foodLog: log });
+                  } else if (entry.domain === "exercise") {
+                    const log = data.summary.exercise.logs.find((item) => item.id === entry.id);
+                    if (log) openLog("exercise", { exerciseLog: log });
+                  } else {
+                    const log = data.summary.sleep.logs.find((item) => item.id === entry.id);
+                    if (log) openLog("sleep", { sleepLog: log });
+                  }
+                }}
               />
             </FlowItem>
           </div>

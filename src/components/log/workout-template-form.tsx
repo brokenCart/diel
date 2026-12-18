@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { sendJson } from "@/lib/api-client";
 import {
   displayWeightValue,
   toCanonicalWeightKg,
@@ -35,7 +34,7 @@ export function WorkoutTemplateForm({
   onDone: () => void;
   template?: WorkoutTemplateDto;
 }) {
-  const { refresh, notify, unitSystem } = useDay();
+  const { saveTemplate, notify, unitSystem } = useDay();
   const [name, setName] = useState(template?.name ?? "");
   const [description, setDescription] = useState(template?.description ?? "");
   const [category, setCategory] = useState<Category>(
@@ -127,25 +126,8 @@ export function WorkoutTemplateForm({
       exercises: cleanExercises,
     };
 
-    if (template) {
-      await sendJson(
-        `/api/exercise/templates/${template.id}`,
-        "PATCH",
-        "Could not update template",
-        payload
-      );
-      await refresh();
-      notify(`${trimmedName} updated`);
-    } else {
-      await sendJson(
-        "/api/exercise/templates",
-        "POST",
-        "Could not create template",
-        payload
-      );
-      await refresh();
-      notify(`${trimmedName} saved`);
-    }
+    await saveTemplate(payload, template?.id);
+    notify(template ? `${trimmedName} updated` : `${trimmedName} saved`);
     onDone();
   }
 

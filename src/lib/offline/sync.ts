@@ -4,7 +4,8 @@ import {
   type SyncPushResponse,
   type SyncPushResult,
 } from "@/lib/sync-types";
-import { MAX_PUSH_MUTATIONS } from "@/lib/validators/sync";
+import type { UserPreferencesDto } from "@/lib/types";
+import { MAX_PUSH_MUTATIONS, PREFERENCES_SYNC_ID } from "@/lib/validators/sync";
 import type { DielDatabase, OutboxItem } from "./db";
 
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -55,7 +56,17 @@ async function settleResults(
 
   await db.transaction(
     "rw",
-    [db.water, db.food, db.exercise, db.sleep, db.outbox],
+    [
+      db.water,
+      db.food,
+      db.exercise,
+      db.sleep,
+      db.presets,
+      db.favorites,
+      db.templates,
+      db.outbox,
+      db.meta,
+    ],
     async () => {
       for (const item of sent) {
         const result = byId.get(item.id);
@@ -70,6 +81,18 @@ async function settleResults(
         // Changed again while the push was in flight. The newer change goes next.
         if (pending && pending.token !== item.token) continue;
         await db.outbox.delete(item.id);
+        if (item.domain === "preferences") {
+          if (result.record) {
+            const meta = await db.meta.get("sync");
+            if (meta) {
+              await db.meta.put({
+                ...meta,
+                preferences: result.record as UserPreferencesDto,
+              });
+            }
+          }
+          continue;
+        }
         if (result.record) await db.table(item.domain).put(result.record);
         else await db.table(item.domain).delete(item.id);
       }
@@ -133,10 +156,17 @@ async function applyPage(db: DielDatabase, page: SyncPullResponse): Promise<void
     }
 
     const meta = await db.meta.get("sync");
+    const pendingPrefs = await db.outbox.get(PREFERENCES_SYNC_ID);
+    const prefsPatch =
+      pendingPrefs && pendingPrefs.data && typeof pendingPrefs.data === "object"
+        ? (pendingPrefs.data as Partial<UserPreferencesDto>)
+        : null;
     await db.meta.put({
       key: "sync",
       cursor: page.cursor,
-      preferences: page.preferences,
+      preferences: prefsPatch
+        ? { ...page.preferences, ...prefsPatch }
+        : page.preferences,
       ready: meta?.ready || !page.hasMore,
       lastSyncedAt: page.hasMore
         ? (meta?.lastSyncedAt ?? null)

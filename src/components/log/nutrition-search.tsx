@@ -8,6 +8,10 @@ import {
   useSyncExternalStore,
 } from "react";
 import { messageOf } from "@/lib/api-client";
+import {
+  createFrameBarcodeDecoder,
+  isCameraScanningSupported,
+} from "@/lib/barcode-scanner";
 import { isLikelyBarcode, normalizeBarcode } from "@/lib/health/nutrition";
 import { formatNumber } from "@/lib/health/units";
 import type {
@@ -23,14 +27,6 @@ import { Barcode, MagnifyingGlass, X } from "@/components/ui/icons";
 import { Collapsible } from "@/components/ui/motion";
 import { ChipRow } from "./sheet-form";
 
-interface BarcodeDetectorLike {
-  detect: (source: HTMLVideoElement) => Promise<{ rawValue?: string }[]>;
-}
-
-interface WindowWithBarcodeDetector {
-  BarcodeDetector?: new (opts?: { formats?: string[] }) => BarcodeDetectorLike;
-}
-
 const SOURCE_OPTIONS: { value: NutritionSearchSource; label: string }[] = [
   { value: "all", label: "All" },
   { value: "openfoodfacts", label: "Open Food Facts" },
@@ -38,14 +34,6 @@ const SOURCE_OPTIONS: { value: NutritionSearchSource; label: string }[] = [
 ];
 
 const emptySubscribe = () => () => {};
-
-function getScannerSupport(): boolean {
-  if (typeof window === "undefined") return false;
-  return (
-    "BarcodeDetector" in window &&
-    Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
-  );
-}
 
 export function NutritionSearch({
   onSelect,
@@ -69,7 +57,7 @@ export function NutritionSearch({
 
   const canScanBarcode = useSyncExternalStore(
     emptySubscribe,
-    getScannerSupport,
+    isCameraScanningSupported,
     () => false
   );
 
@@ -78,8 +66,12 @@ export function NutritionSearch({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const scanTimerRef = useRef<number | null>(null);
+  const scanInFlightRef = useRef(false);
+  const scanSessionRef = useRef(0);
 
   const stopCamera = useCallback(() => {
+    scanSessionRef.current += 1;
+    scanInFlightRef.current = false;
     if (scanTimerRef.current !== null) {
       window.clearInterval(scanTimerRef.current);
       scanTimerRef.current = null;
@@ -95,6 +87,7 @@ export function NutritionSearch({
 
   useEffect(() => {
     return () => {
+      scanSessionRef.current += 1;
       if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
       abortRef.current?.abort();
       if (scanTimerRef.current !== null) window.clearInterval(scanTimerRef.current);
@@ -207,39 +200,42 @@ export function NutritionSearch({
 
   async function startCamera() {
     setScanError(null);
+    const session = ++scanSessionRef.current;
     try {
-      const Detector = (window as unknown as WindowWithBarcodeDetector)
-        .BarcodeDetector;
-      if (!Detector || !navigator.mediaDevices?.getUserMedia) {
+      if (!isCameraScanningSupported()) {
         setScanError("Barcode camera scanning is not supported on this browser");
         return;
       }
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "environment" },
       });
+      if (session !== scanSessionRef.current) {
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
+
       streamRef.current = stream;
       setScanning(true);
 
       // Attach stream after video mounts.
       window.requestAnimationFrame(() => {
+        if (session !== scanSessionRef.current) return;
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
           void videoRef.current.play().catch(() => {});
         }
       });
 
-      const detector = new Detector({
-        formats: ["ean_13", "ean_8", "upc_a", "upc_e"],
-      });
+      const decode = await createFrameBarcodeDecoder();
+      if (session !== scanSessionRef.current) return;
 
       scanTimerRef.current = window.setInterval(() => {
         const video = videoRef.current;
-        if (!video || video.readyState < 2) return;
-        void detector
-          .detect(video)
-          .then((codes) => {
-            const rawValue = codes[0]?.rawValue?.trim();
-            if (!rawValue) return;
+        if (!video || video.readyState < 2 || scanInFlightRef.current) return;
+        scanInFlightRef.current = true;
+        void decode(video)
+          .then((rawValue) => {
+            if (session !== scanSessionRef.current || !rawValue) return;
             const digits = normalizeBarcode(rawValue);
             if (digits.length < 6) return;
             stopCamera();
@@ -247,11 +243,18 @@ export function NutritionSearch({
             setQuery(digits);
             void executeSearch(digits, true, source);
           })
-          .catch(() => {});
+          .catch(() => {})
+          .finally(() => {
+            if (session === scanSessionRef.current) {
+              scanInFlightRef.current = false;
+            }
+          });
       }, 280);
     } catch {
-      stopCamera();
-      setScanError("Camera access was denied or unavailable");
+      if (session === scanSessionRef.current) {
+        stopCamera();
+        setScanError("Camera access was denied or unavailable");
+      }
     }
   }
 

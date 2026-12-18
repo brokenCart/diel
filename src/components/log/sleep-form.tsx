@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { addDays } from "@/lib/health/dates";
+import { addDays, toLocalDateTimeInput } from "@/lib/health/dates";
 import {
   computeSleepDurationMinutes,
   SLEEP_TAG_LABELS,
   SLEEP_TAGS,
 } from "@/lib/health/sleep";
 import { formatDuration } from "@/lib/health/units";
+import type { SleepLogDto } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useDay } from "@/components/day/day-provider";
 import { withSmallUnits } from "@/components/ui/figure";
@@ -48,16 +49,44 @@ function defaultTimes(kind: SessionKind, dateStr: string) {
     : { bedtime: `${addDays(dateStr, -1)}T23:00`, wakeTime: `${dateStr}T07:00` };
 }
 
-export function SleepForm({ onDone }: { onDone: () => void }) {
-  const { createLog, dateStr, todayStr } = useDay();
-  const [kind, setKind] = useState<SessionKind>("night");
-  const [times, setTimes] = useState(() => defaultTimes("night", dateStr));
+export function SleepForm({
+  onDone,
+  initialLog,
+}: {
+  onDone: () => void;
+  initialLog?: SleepLogDto;
+}) {
+  const { createLog, updateLog, dateStr, todayStr } = useDay();
+  const [kind, setKind] = useState<SessionKind>(
+    initialLog ? (initialLog.isNap ? "nap" : "night") : "night"
+  );
+  const [times, setTimes] = useState(() =>
+    initialLog
+      ? {
+          bedtime: toLocalDateTimeInput(initialLog.bedtime),
+          wakeTime: toLocalDateTimeInput(initialLog.wakeTime),
+        }
+      : defaultTimes("night", dateStr)
+  );
   const [openPicker, setOpenPicker] = useState<`${string}-${DateTimePart}` | null>(null);
-  const [quality, setQuality] = useState(4);
-  const [tags, setTags] = useState<string[]>([]);
-  const [showDetails, setShowDetails] = useState(false);
-  const [details, setDetails] = useState<Partial<Record<DetailKey, string>>>({});
-  const [notes, setNotes] = useState("");
+  const [quality, setQuality] = useState(initialLog?.qualityRating ?? 4);
+  const [tags, setTags] = useState<string[]>(initialLog?.tags ?? []);
+  const [showDetails, setShowDetails] = useState(() =>
+    Boolean(
+      initialLog &&
+        DETAIL_FIELDS.some(({ key }) => initialLog[key] !== null)
+    )
+  );
+  const [details, setDetails] = useState<Partial<Record<DetailKey, string>>>(() => {
+    if (!initialLog) return {};
+    return Object.fromEntries(
+      DETAIL_FIELDS.filter(({ key }) => initialLog[key] !== null).map(({ key }) => [
+        key,
+        String(initialLog[key]),
+      ])
+    );
+  });
+  const [notes, setNotes] = useState(initialLog?.notes ?? "");
 
   const bedtime = new Date(times.bedtime);
   const wakeTime = new Date(times.wakeTime);
@@ -72,32 +101,38 @@ export function SleepForm({ onDone }: { onDone: () => void }) {
     const detailValues = Object.fromEntries(
       DETAIL_FIELDS.map(({ key }) => [key, details[key] ? Number(details[key]) : null])
     );
-    await createLog(
-      "sleep",
-      {
-        bedtime: bedtime.toISOString(),
-        wakeTime: wakeTime.toISOString(),
-        isNap: kind === "nap",
-        qualityRating: quality,
-        ...detailValues,
-        tags,
-        notes: notes.trim() || null,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-      },
-      `${formatDuration(duration)} ${kind === "nap" ? "nap" : "sleep"} logged`
-    );
+    const payload = {
+      bedtime: bedtime.toISOString(),
+      wakeTime: wakeTime.toISOString(),
+      isNap: kind === "nap",
+      qualityRating: quality,
+      ...detailValues,
+      tags,
+      notes: notes.trim() || null,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    };
+
+    if (initialLog) {
+      await updateLog("sleep", initialLog.id, payload, "Sleep updated");
+    } else {
+      await createLog(
+        "sleep",
+        payload,
+        `${formatDuration(duration)} ${kind === "nap" ? "nap" : "sleep"} logged`
+      );
+    }
     onDone();
   }
 
   return (
-    <SheetForm submitLabel="Log sleep" onSubmit={submit}>
+    <SheetForm submitLabel={initialLog ? "Save changes" : "Log sleep"} onSubmit={submit}>
       <Segmented
         ariaLabel="Session"
         options={SESSION_OPTIONS}
         value={kind}
         onChange={(next) => {
           setKind(next);
-          setTimes(defaultTimes(next, dateStr));
+          if (!initialLog) setTimes(defaultTimes(next, dateStr));
         }}
       />
       <div className="text-center" aria-live="polite">

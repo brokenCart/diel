@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { messageOf, sendJson } from "@/lib/api-client";
+import { messageOf } from "@/lib/api-client";
 import { formatNumber } from "@/lib/health/units";
 import type { DashboardResponseDto, FavoriteMealDto } from "@/lib/types";
 import { MEAL_TYPES } from "@/lib/validators/food";
@@ -89,18 +89,13 @@ function MacroTiles({ data }: { data: DashboardResponseDto }) {
 }
 
 function Favorites({ favorites }: { favorites: FavoriteMealDto[] }) {
-  const { refresh, notifyError } = useDay();
+  const { deleteFavorite, notifyError } = useDay();
   const { busy, logFavorite } = useQuickLog();
   const [editing, setEditing] = useState(false);
 
   async function removeFavorite(meal: FavoriteMealDto) {
     try {
-      await sendJson(
-        `/api/food/favorites?id=${meal.id}`,
-        "DELETE",
-        "Could not remove favorite"
-      );
-      await refresh();
+      await deleteFavorite(meal.id);
     } catch (err) {
       notifyError(messageOf(err, "Could not remove favorite"));
     }
@@ -212,6 +207,10 @@ export function FoodScreen() {
                 emptyText=""
                 addLabel="Log meal"
                 onAdd={() => openLog("food", { meal: meals[0].meal })}
+                onEdit={(entry) => {
+                  const log = logs.find((item) => item.id === entry.id);
+                  if (log) openLog("food", { foodLog: log });
+                }}
               />
             </FlowItem>
           ) : (
@@ -236,6 +235,10 @@ export function FoodScreen() {
                   emptyText=""
                   addLabel="Log meal"
                   onAdd={() => openLog("food", { meal })}
+                  onEdit={(entry) => {
+                    const log = logs.find((item) => item.id === entry.id);
+                    if (log) openLog("food", { foodLog: log });
+                  }}
                 />
               ))}
             </FlowItem>

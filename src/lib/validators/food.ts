@@ -44,6 +44,7 @@ export const nutritionSearchQuerySchema = z
   });
 
 export const createFavoriteMealSchema = z.object({
+  id: z.string().uuid().optional(),
   name: z.string().trim().min(1).max(120),
   mealType: z.enum(MEAL_TYPES).default("snack"),
   calories: z.number().int().min(0).max(20000).default(0),

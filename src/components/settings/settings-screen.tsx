@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { messageOf, sendJson } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
 import { clearDevice } from "@/lib/offline/clear-device";
@@ -15,6 +16,7 @@ import type { UserPreferencesDto } from "@/lib/types";
 import { useDay } from "@/components/day/day-provider";
 import { formatTime } from "@/components/day/entries";
 import { Avatar } from "@/components/day/screen-header";
+import { SheetForm } from "@/components/log/sheet-form";
 import { ErrorNote } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FieldRow, Group, Segmented, SwitchRow } from "@/components/ui/form";
@@ -370,17 +372,148 @@ function HydrationPreferences({ prefs, save }: PreferenceSectionProps) {
   );
 }
 
+function EditProfileForm({ onDone }: { onDone: () => void }) {
+  const router = useRouter();
+  const { user, updateUserName, notify } = useDay();
+  const [name, setName] = useState(user.name);
+
+  async function submit() {
+    const trimmed = name.trim();
+    if (!trimmed) throw new Error("Enter your name");
+    const { error: authError } = await authClient.updateUser({ name: trimmed });
+    if (authError) {
+      throw new Error(authError.message || "Could not update profile");
+    }
+    updateUserName(trimmed);
+    router.refresh();
+    notify("Profile updated");
+    onDone();
+  }
+
+  return (
+    <SheetForm submitLabel="Save name" onSubmit={submit}>
+      <Group>
+        <FieldRow
+          id="profile-name"
+          label="Name"
+          autoComplete="name"
+          required
+          pattern=".*\S.*"
+          maxLength={80}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <div className="flex min-h-12 items-center justify-between gap-4 px-4 py-2">
+          <span className="shrink-0 text-headline">Email</span>
+          <span className="truncate text-headline text-secondary">{user.email}</span>
+        </div>
+      </Group>
+    </SheetForm>
+  );
+}
+
+function ChangePasswordForm({ onDone }: { onDone: () => void }) {
+  const { notify } = useDay();
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [revokeOtherSessions, setRevokeOtherSessions] = useState(true);
+
+  async function submit() {
+    if (newPassword !== confirmPassword) {
+      throw new Error("Passwords do not match");
+    }
+    if (newPassword === currentPassword) {
+      throw new Error("New password must be different");
+    }
+    const { error: authError } = await authClient.changePassword({
+      currentPassword,
+      newPassword,
+      revokeOtherSessions,
+    });
+    if (authError) {
+      throw new Error(authError.message || "Could not update password");
+    }
+    notify("Password updated");
+    onDone();
+  }
+
+  return (
+    <SheetForm submitLabel="Update password" onSubmit={submit}>
+      <Group>
+        <FieldRow
+          id="current-password"
+          label="Current"
+          type="password"
+          autoComplete="current-password"
+          required
+          value={currentPassword}
+          onChange={(e) => setCurrentPassword(e.target.value)}
+        />
+        <FieldRow
+          id="new-password"
+          label="New"
+          type="password"
+          autoComplete="new-password"
+          required
+          minLength={8}
+          placeholder="8+ characters"
+          value={newPassword}
+          onChange={(e) => setNewPassword(e.target.value)}
+        />
+        <FieldRow
+          id="confirm-password"
+          label="Confirm"
+          type="password"
+          autoComplete="new-password"
+          required
+          minLength={8}
+          value={confirmPassword}
+          onChange={(e) => setConfirmPassword(e.target.value)}
+        />
+      </Group>
+      <Group>
+        <SwitchRow
+          label="Sign out other devices"
+          checked={revokeOtherSessions}
+          onChange={setRevokeOtherSessions}
+        />
+      </Group>
+    </SheetForm>
+  );
+}
+
 export function SettingsScreen() {
-  const { user, data, error, refresh, notify, notifyError, sync } = useDay();
+  const { user, data, error, refresh, savePreferences, notify, notifyError, sync } =
+    useDay();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [hasPassword, setHasPassword] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   // Entries that signing out would lose. Kept while the sheet closes.
   const [unsynced, setUnsynced] = useState({ open: false, count: 0 });
 
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const res = await fetch("/api/account", { cache: "no-store" });
+        if (!res.ok) return;
+        const body = (await res.json()) as { hasPassword?: boolean };
+        if (active) setHasPassword(Boolean(body.hasPassword));
+      } catch {
+        // Offline or unavailable: keep password row hidden without surfacing an error.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   async function save(patch: PreferencesPatch) {
     try {
-      await sendJson("/api/preferences", "PATCH", "Could not save settings", patch);
-      await refresh();
+      await savePreferences(patch);
       notify("Saved");
     } catch (err) {
       notifyError(messageOf(err, "Could not save settings"));
@@ -425,16 +558,24 @@ export function SettingsScreen() {
 
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-2 xl:items-start xl:gap-8">
           <div className="space-y-6">
-            <div
-              className="flow-item flex items-center gap-4 rounded-card bg-surface p-4"
+            <button
+              type="button"
+              onClick={() => setEditingProfile(true)}
+              aria-label="Edit profile"
+              className="group flow-item flex w-full items-center gap-4 rounded-card bg-surface p-4 text-left transition-colors duration-150 hover:bg-surface/90 active:bg-fill/40"
               style={{ "--flow-index": 1 } as CSSProperties}
             >
               <Avatar name={user.name || user.email} className="size-14 text-title" />
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="truncate text-headline font-semibold">{user.name}</p>
                 <p className="truncate text-sub text-secondary">{user.email}</p>
               </div>
-            </div>
+              <CaretRight
+                weight="bold"
+                className="size-4 shrink-0 text-secondary transition-transform duration-200 ease-ios group-hover:translate-x-0.5"
+                aria-hidden="true"
+              />
+            </button>
 
             {data ? (
               <FlowItem index={2} className="space-y-6">
@@ -473,6 +614,20 @@ export function SettingsScreen() {
 
             <FlowItem index={5}>
               <Group className="bg-surface">
+                {hasPassword ? (
+                  <button
+                    type="button"
+                    onClick={() => setChangingPassword(true)}
+                    className="group flex h-12 w-full items-center justify-between px-4 text-headline transition-colors duration-150 hover:bg-fill/60 active:bg-fill"
+                  >
+                    Change password
+                    <CaretRight
+                      weight="bold"
+                      className="size-4 text-secondary transition-transform duration-200 ease-ios group-hover:translate-x-0.5"
+                      aria-hidden="true"
+                    />
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={handleSignOut}
@@ -525,6 +680,26 @@ export function SettingsScreen() {
               </Button>
             </div>
           </div>
+        </Sheet>
+
+        <Sheet
+          open={editingProfile}
+          onClose={() => setEditingProfile(false)}
+          title="Edit profile"
+        >
+          {editingProfile ? (
+            <EditProfileForm onDone={() => setEditingProfile(false)} />
+          ) : null}
+        </Sheet>
+
+        <Sheet
+          open={changingPassword}
+          onClose={() => setChangingPassword(false)}
+          title="Change password"
+        >
+          {changingPassword ? (
+            <ChangePasswordForm onDone={() => setChangingPassword(false)} />
+          ) : null}
         </Sheet>
 
         <Sheet

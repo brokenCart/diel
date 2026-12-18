@@ -2,8 +2,19 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { APP_CONFIG } from "@/lib/config";
 import { DielDatabase } from "@/lib/offline/db";
+import { readAnalytics, readPersonalRecords } from "@/lib/offline/analytics";
 import { readDay } from "@/lib/offline/day";
-import { removeEntry, saveEntry } from "@/lib/offline/entries";
+import {
+  removeEntry,
+  removeFavorite,
+  removePreset,
+  removeTemplate,
+  saveEntry,
+  saveFavorite,
+  savePreferences,
+  savePreset,
+  saveTemplate,
+} from "@/lib/offline/entries";
 import { syncDatabase } from "@/lib/offline/sync";
 import {
   SYNC_COLLECTIONS,
@@ -11,7 +22,11 @@ import {
   type SyncPullResponse,
   type SyncPushResult,
 } from "@/lib/sync-types";
-import { MAX_PUSH_MUTATIONS, type SyncMutation } from "@/lib/validators/sync";
+import {
+  MAX_PUSH_MUTATIONS,
+  PREFERENCES_SYNC_ID,
+  type SyncMutation,
+} from "@/lib/validators/sync";
 
 const DRINK = { amountMl: 250, beverageType: "coffee" };
 const preferences = { userId: "u1", ...APP_CONFIG.defaultGoals };
@@ -214,5 +229,174 @@ describe("syncDatabase", () => {
     expect(pushed).toHaveLength(MAX_PUSH_MUTATIONS + 6);
     expect(await db.outbox.toCollection().primaryKeys()).toEqual([broken.id]);
     expect(await db.water.get(remote.id)).toBeDefined();
+  });
+});
+
+describe("offline editing, secondary entities, and analytics", () => {
+  it("edits an existing entry with bumped editedAt and preserves PR flags", async () => {
+    const first = await saveEntry(db, "water", DRINK);
+    const before = await db.water.get(first.log.id);
+    await saveEntry(db, "water", {
+      id: first.log.id,
+      amountMl: 500,
+      beverageType: "water",
+    });
+    const after = await db.water.get(first.log.id);
+    expect(after?.amountMl).toBe(500);
+    expect(Date.parse(after!.editedAt)).toBeGreaterThan(Date.parse(before!.editedAt));
+
+    await saveEntry(db, "exercise", {
+      title: "Base",
+      durationMinutes: 30,
+      sets: [{ exerciseName: "Squat", setNumber: 1, reps: 5, weightKg: 80 }],
+    });
+    const prWorkout = await saveEntry(db, "exercise", {
+      title: "PR Day",
+      durationMinutes: 40,
+      sets: [{ exerciseName: "Squat", setNumber: 1, reps: 5, weightKg: 100 }],
+    });
+    expect(prWorkout.prCount).toBe(1);
+
+    const edited = await saveEntry(db, "exercise", {
+      id: prWorkout.log.id,
+      title: "PR Day Updated",
+      durationMinutes: 45,
+      sets: [{ exerciseName: "Squat", setNumber: 1, reps: 5, weightKg: 100 }],
+    });
+    expect(edited.prCount).toBe(1);
+  });
+
+  it("creates a local favorite once when logging food with saveAsFavorite", async () => {
+    const { log } = await saveEntry(db, "food", {
+      mealType: "breakfast",
+      name: "Oats",
+      calories: 320,
+      proteinG: 12,
+      carbsG: 54,
+      fatG: 6,
+      saveAsFavorite: true,
+    });
+    expect(await db.favorites.count()).toBe(1);
+    const foodMutation = await db.outbox.get(log.id);
+    expect((foodMutation?.data as { saveAsFavorite?: boolean }).saveAsFavorite).toBe(
+      false
+    );
+    const fav = (await db.favorites.toArray())[0];
+    expect(await db.outbox.get(fav.id)).toMatchObject({
+      domain: "favorites",
+      op: "upsert",
+    });
+  });
+
+  it("queues preset, favorite, and template creates and deletes offline", async () => {
+    const preset = await savePreset(db, {
+      label: "Bottle",
+      amountMl: 750,
+      beverageType: "water",
+    });
+    expect(await db.presets.get(preset.id)).toMatchObject({ label: "Bottle" });
+    await removePreset(db, preset.id);
+    expect(await db.presets.get(preset.id)).toBeUndefined();
+    expect(await db.outbox.get(preset.id)).toMatchObject({
+      domain: "presets",
+      op: "delete",
+    });
+
+    const fav = await saveFavorite(db, {
+      name: "Yogurt Bowl",
+      mealType: "snack",
+      calories: 250,
+      proteinG: 20,
+      carbsG: 25,
+      fatG: 6,
+    });
+    expect(await db.favorites.get(fav.id)).toMatchObject({ name: "Yogurt Bowl" });
+    await removeFavorite(db, fav.id);
+    expect(await db.favorites.get(fav.id)).toBeUndefined();
+    expect(await db.outbox.get(fav.id)).toMatchObject({
+      domain: "favorites",
+      op: "delete",
+    });
+
+    const tpl = await saveTemplate(db, {
+      name: "Push",
+      category: "strength",
+      exercises: [{ exerciseName: "Bench", targetSets: 3, targetReps: 8 }],
+    });
+    expect(await db.templates.get(tpl.id)).toMatchObject({ name: "Push" });
+    await removeTemplate(db, tpl.id);
+    expect(await db.templates.get(tpl.id)).toBeUndefined();
+    expect(await db.outbox.get(tpl.id)).toMatchObject({
+      domain: "templates",
+      op: "delete",
+    });
+  });
+
+  it("merges offline preference patches and preserves them across pulls", async () => {
+    await db.meta.put({
+      key: "sync",
+      cursor: "c1",
+      preferences,
+      ready: true,
+      lastSyncedAt: null,
+    });
+
+    await savePreferences(db, { waterGoalMl: 3100 });
+    await savePreferences(db, { sleepGoalMinutes: 510 });
+
+    const queued = await db.outbox.get(PREFERENCES_SYNC_ID);
+    expect(queued?.data).toEqual({ waterGoalMl: 3100, sleepGoalMinutes: 510 });
+
+    serve({
+      onPush: (mutation) => ({
+        id: mutation.id,
+        status: "failed",
+        record: null,
+      }),
+      pages: [pullPage({}, { preferences: { ...preferences, waterGoalMl: 2500 } })],
+    });
+    await syncDatabase(db);
+
+    const metaAfter = await db.meta.get("sync");
+    expect(metaAfter?.preferences.waterGoalMl).toBe(3100);
+    expect(metaAfter?.preferences.sleepGoalMinutes).toBe(510);
+  });
+
+  it("computes analytics and personal records from IndexedDB", async () => {
+    await db.meta.put({
+      key: "sync",
+      cursor: "c1",
+      preferences,
+      ready: true,
+      lastSyncedAt: null,
+    });
+
+    await saveEntry(db, "water", {
+      amountMl: 500,
+      beverageType: "water",
+      loggedAt: "2026-12-18T10:00:00.000Z",
+    });
+    await saveEntry(db, "exercise", {
+      title: "Leg Day",
+      category: "strength",
+      durationMinutes: 50,
+      startedAt: "2026-12-18T12:00:00.000Z",
+      sets: [
+        { exerciseName: "Squat", setNumber: 1, reps: 5, weightKg: 100 },
+        { exerciseName: "Squat", setNumber: 2, reps: 5, weightKg: 50, isWarmup: true },
+      ],
+    });
+
+    const analytics = await readAnalytics(db, "7d", "2026-12-18", 0);
+    expect(analytics?.summary.water.total).toBe(500);
+    expect(analytics?.summary.exercise.totalVolumeKg).toBe(500);
+
+    const prs = await readPersonalRecords(db);
+    expect(prs).toHaveLength(1);
+    expect(prs?.[0]).toMatchObject({
+      exerciseName: "Squat",
+      bestWeightKg: 100,
+      bestReps: 5,
+    });
   });
 });

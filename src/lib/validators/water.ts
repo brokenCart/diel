@@ -12,6 +12,7 @@ export const createWaterLogSchema = z.object({
 export const updateWaterLogSchema = createWaterLogSchema.partial().omit({ id: true });
 
 export const createWaterPresetSchema = z.object({
+  id: z.string().uuid().optional(),
   label: z.string().trim().min(1).max(40),
   amountMl: z.number().int().min(1).max(10000),
   beverageType: z.enum(BEVERAGE_TYPES).default("water"),

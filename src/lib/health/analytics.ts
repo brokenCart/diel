@@ -1,4 +1,7 @@
-import { addDays } from "./dates";
+import type { AnalyticsResponseDto, UserPreferencesDto } from "@/lib/types";
+import { addDays, getLocalDateStrFromTimestamp } from "./dates";
+import { computeDynamicWaterGoal } from "./hydration";
+import { computeWorkoutVolumeKg } from "./workouts";
 
 export const ANALYTICS_RANGES = ["7d", "30d", "90d"] as const;
 export type AnalyticsRange = (typeof ANALYTICS_RANGES)[number];
@@ -338,4 +341,266 @@ export function buildCrossDomainCorrelations(
   };
 
   return [sleepVsWorkout, qualityVsExercise, hydrationVsExercise];
+}
+
+export interface BuildAnalyticsInput {
+  range: AnalyticsRange;
+  endDateStr: string;
+  tzOffsetMinutes?: number;
+  preferences: UserPreferencesDto;
+  water: { loggedAt: string | Date; effectiveMl: number }[];
+  food: {
+    loggedAt: string | Date;
+    calories: number;
+    proteinG: number;
+    carbsG: number;
+    fatG: number;
+    fiberG: number;
+  }[];
+  exercise: {
+    startedAt: string | Date;
+    durationMinutes: number;
+    caloriesBurned: number | null;
+    sets: { reps: number; weightKg: number; isWarmup: boolean; isPr: boolean }[];
+  }[];
+  sleep: {
+    sleepDate: string;
+    durationMinutes: number;
+    isNap: boolean;
+    qualityRating: number;
+  }[];
+}
+
+function toTimestamp(value: string | Date): Date {
+  return value instanceof Date ? value : new Date(value);
+}
+
+export function buildAnalytics(input: BuildAnalyticsInput): AnalyticsResponseDto {
+  const { range, endDateStr, preferences } = input;
+  const tzOffsetMinutes = input.tzOffsetMinutes ?? 0;
+  const dates = buildDateRange(endDateStr, rangeToDays(range));
+  const startDate = dates[0];
+
+  const waterByDay = new Map<string, number>();
+  for (const row of input.water) {
+    const date = getLocalDateStrFromTimestamp(toTimestamp(row.loggedAt), tzOffsetMinutes);
+    waterByDay.set(date, (waterByDay.get(date) ?? 0) + row.effectiveMl);
+  }
+
+  const foodByDay = new Map<
+    string,
+    { calories: number; proteinG: number; carbsG: number; fatG: number; fiberG: number }
+  >();
+  for (const row of input.food) {
+    const date = getLocalDateStrFromTimestamp(toTimestamp(row.loggedAt), tzOffsetMinutes);
+    const current = foodByDay.get(date) ?? {
+      calories: 0,
+      proteinG: 0,
+      carbsG: 0,
+      fatG: 0,
+      fiberG: 0,
+    };
+    current.calories += row.calories;
+    current.proteinG += row.proteinG;
+    current.carbsG += row.carbsG;
+    current.fatG += row.fatG;
+    current.fiberG += row.fiberG;
+    foodByDay.set(date, current);
+  }
+
+  const exerciseByDay = new Map<
+    string,
+    {
+      minutes: number;
+      caloriesBurned: number;
+      workoutCount: number;
+      volumeKg: number;
+      prCount: number;
+    }
+  >();
+  for (const row of input.exercise) {
+    const date = getLocalDateStrFromTimestamp(toTimestamp(row.startedAt), tzOffsetMinutes);
+    const volumeKg = computeWorkoutVolumeKg(row.sets);
+    const prCount = row.sets.filter((s) => s.isPr).length;
+
+    const current = exerciseByDay.get(date) ?? {
+      minutes: 0,
+      caloriesBurned: 0,
+      workoutCount: 0,
+      volumeKg: 0,
+      prCount: 0,
+    };
+    current.minutes += row.durationMinutes;
+    current.caloriesBurned += row.caloriesBurned ?? 0;
+    current.workoutCount += 1;
+    current.volumeKg = roundOne(current.volumeKg + volumeKg);
+    current.prCount += prCount;
+    exerciseByDay.set(date, current);
+  }
+
+  const sleepByDay = new Map<
+    string,
+    {
+      mainSleepMinutes: number;
+      napMinutes: number;
+      qualitySum: number;
+      qualityCount: number;
+    }
+  >();
+  for (const row of input.sleep) {
+    const current = sleepByDay.get(row.sleepDate) ?? {
+      mainSleepMinutes: 0,
+      napMinutes: 0,
+      qualitySum: 0,
+      qualityCount: 0,
+    };
+    if (row.isNap) {
+      current.napMinutes += row.durationMinutes;
+    } else {
+      current.mainSleepMinutes += row.durationMinutes;
+    }
+    current.qualitySum += row.qualityRating;
+    current.qualityCount += 1;
+    sleepByDay.set(row.sleepDate, current);
+  }
+
+  const days: AnalyticsDayInput[] = dates.map((date) => {
+    const ex = exerciseByDay.get(date);
+    const food = foodByDay.get(date);
+    const sleep = sleepByDay.get(date);
+    const exerciseMinutes = ex?.minutes ?? 0;
+    const { effectiveGoalMl } = computeDynamicWaterGoal(
+      preferences.waterGoalMl,
+      exerciseMinutes,
+      preferences.dynamicHydrationEnabled,
+      preferences.hydrationMlPerExerciseMin
+    );
+
+    return {
+      date,
+      waterMl: waterByDay.get(date) ?? 0,
+      waterGoalMl: effectiveGoalMl,
+      calories: food?.calories ?? 0,
+      proteinG: roundOne(food?.proteinG ?? 0),
+      carbsG: roundOne(food?.carbsG ?? 0),
+      fatG: roundOne(food?.fatG ?? 0),
+      fiberG: roundOne(food?.fiberG ?? 0),
+      exerciseMinutes,
+      caloriesBurned: ex?.caloriesBurned ?? 0,
+      workoutCount: ex?.workoutCount ?? 0,
+      workoutVolumeKg: ex?.volumeKg ?? 0,
+      prCount: ex?.prCount ?? 0,
+      sleepMinutes: sleep?.mainSleepMinutes ?? 0,
+      napMinutes: sleep?.napMinutes ?? 0,
+      sleepQuality:
+        sleep && sleep.qualityCount > 0
+          ? roundOne(sleep.qualitySum / sleep.qualityCount)
+          : null,
+    };
+  });
+
+  // Water goal hit rate accounts for dynamic water goals on each day.
+  const waterStats = computeDomainStats(
+    days.map((d) => d.waterMl),
+    preferences.waterGoalMl
+  );
+  const dynamicWaterGoalMet = days.filter(
+    (d) => d.waterMl > 0 && d.waterMl >= d.waterGoalMl
+  ).length;
+  waterStats.goalMetDays = dynamicWaterGoalMet;
+  waterStats.goalHitRate =
+    days.length > 0 ? Math.round((dynamicWaterGoalMet / days.length) * 100) : 0;
+
+  const foodStats = computeDomainStats(
+    days.map((d) => d.calories),
+    preferences.calorieGoalKcal
+  );
+  const loggedFoodDays = days.filter(
+    (d) => d.calories > 0 || d.proteinG > 0 || d.carbsG > 0 || d.fatG > 0
+  );
+  const foodDivisor = loggedFoodDays.length || 1;
+  const avgProteinG =
+    loggedFoodDays.length > 0
+      ? roundOne(loggedFoodDays.reduce((s, d) => s + d.proteinG, 0) / foodDivisor)
+      : 0;
+  const avgCarbsG =
+    loggedFoodDays.length > 0
+      ? roundOne(loggedFoodDays.reduce((s, d) => s + d.carbsG, 0) / foodDivisor)
+      : 0;
+  const avgFatG =
+    loggedFoodDays.length > 0
+      ? roundOne(loggedFoodDays.reduce((s, d) => s + d.fatG, 0) / foodDivisor)
+      : 0;
+  const avgFiberG =
+    loggedFoodDays.length > 0
+      ? roundOne(loggedFoodDays.reduce((s, d) => s + d.fiberG, 0) / foodDivisor)
+      : 0;
+
+  const exerciseStats = computeDomainStats(
+    days.map((d) => d.exerciseMinutes),
+    preferences.exerciseGoalMinutes
+  );
+
+  const sleepStats = computeDomainStats(
+    days.map((d) => d.sleepMinutes),
+    preferences.sleepGoalMinutes
+  );
+  const qualityDays = days.filter((d) => d.sleepQuality !== null);
+  const avgQuality =
+    qualityDays.length > 0
+      ? roundOne(
+          qualityDays.reduce((s, d) => s + (d.sleepQuality ?? 0), 0) /
+            qualityDays.length
+        )
+      : null;
+
+  const correlations = buildCrossDomainCorrelations(days, {
+    sleepGoalMinutes: preferences.sleepGoalMinutes,
+    waterGoalMl: preferences.waterGoalMl,
+    exerciseGoalMinutes: preferences.exerciseGoalMinutes,
+  });
+
+  return {
+    range,
+    startDate,
+    endDate: endDateStr,
+    preferences: {
+      userId: preferences.userId,
+      unitSystem: preferences.unitSystem === "imperial" ? "imperial" : "metric",
+      timezone: preferences.timezone,
+      waterGoalMl: preferences.waterGoalMl,
+      calorieGoalKcal: preferences.calorieGoalKcal,
+      proteinGoalG: preferences.proteinGoalG,
+      carbsGoalG: preferences.carbsGoalG,
+      fatGoalG: preferences.fatGoalG,
+      exerciseGoalMinutes: preferences.exerciseGoalMinutes,
+      sleepGoalMinutes: preferences.sleepGoalMinutes,
+      dynamicHydrationEnabled: preferences.dynamicHydrationEnabled,
+      hydrationMlPerExerciseMin: preferences.hydrationMlPerExerciseMin,
+    },
+    days,
+    summary: {
+      water: waterStats,
+      food: {
+        ...foodStats,
+        avgProteinG,
+        avgCarbsG,
+        avgFatG,
+        avgFiberG,
+      },
+      exercise: {
+        ...exerciseStats,
+        totalWorkouts: days.reduce((s, d) => s + d.workoutCount, 0),
+        totalVolumeKg: roundOne(days.reduce((s, d) => s + d.workoutVolumeKg, 0)),
+        totalCaloriesBurned: days.reduce((s, d) => s + d.caloriesBurned, 0),
+        totalPrs: days.reduce((s, d) => s + d.prCount, 0),
+      },
+      sleep: {
+        ...sleepStats,
+        avgQuality,
+        totalNapMinutes: days.reduce((s, d) => s + d.napMinutes, 0),
+      },
+    },
+    correlations,
+  };
 }

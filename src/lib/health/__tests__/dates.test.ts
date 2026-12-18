@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { addMonths, formatRelativeDay, getMonthWeeks, getWeekDates } from "../dates";
+import {
+  addMonths,
+  formatRelativeDay,
+  getMonthWeeks,
+  getWeekDates,
+  toLocalDateTimeInput,
+} from "../dates";
 
 describe("week and relative day helpers", () => {
   it("returns Sunday to Saturday around a date", () => {
@@ -53,5 +59,13 @@ describe("month helpers", () => {
 
   it("starts in the first cell when the 1st is a Sunday", () => {
     expect(getMonthWeeks("2026-02-10")[0][0]).toBe("2026-02-01");
+  });
+});
+
+describe("toLocalDateTimeInput", () => {
+  it("formats local YYYY-MM-DDTHH:mm with zero-padding", () => {
+    const local = new Date(2026, 0, 5, 7, 9);
+    expect(toLocalDateTimeInput(local)).toBe("2026-01-05T07:09");
+    expect(toLocalDateTimeInput(local.toISOString())).toBe("2026-01-05T07:09");
   });
 });

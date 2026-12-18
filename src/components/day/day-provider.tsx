@@ -14,13 +14,23 @@ import {
 import { messageOf, sendJson } from "@/lib/api-client";
 import { DielDatabase } from "@/lib/offline/db";
 import { readDay, type DayData } from "@/lib/offline/day";
-import { removeEntry, saveEntry } from "@/lib/offline/entries";
+import {
+  removeEntry,
+  removeFavorite,
+  removePreset,
+  removeTemplate,
+  saveEntry,
+  savePreferences as saveOfflinePreferences,
+  savePreset as saveOfflinePreset,
+  saveTemplate as saveOfflineTemplate,
+} from "@/lib/offline/entries";
 import type { SyncFailure } from "@/lib/offline/sync";
 import { getTodayDateStr } from "@/lib/health/dates";
 import type { UnitSystem } from "@/lib/health/units";
 import type {
   DashboardResponseDto,
   FavoriteMealDto,
+  UserPreferencesDto,
   WorkoutTemplateDto,
 } from "@/lib/types";
 import type { Domain } from "@/components/ui/icons";
@@ -46,6 +56,8 @@ export interface ShellUser {
 
 interface DayContextValue {
   user: ShellUser;
+  updateUserName: (name: string) => void;
+  offlineDb: DielDatabase | null;
   dateStr: string;
   todayStr: string;
   setDate: (next: string) => void;
@@ -67,7 +79,19 @@ interface DayContextValue {
     body: unknown,
     notice: string | ((res: CreateLogResponse) => string)
   ) => Promise<void>;
+  updateLog: (
+    domain: Domain,
+    id: string,
+    body: unknown,
+    notice: string | ((res: CreateLogResponse) => string)
+  ) => Promise<void>;
   deleteLog: (domain: Domain, id: string) => Promise<void>;
+  savePreferences: (patch: Partial<Omit<UserPreferencesDto, "userId">>) => Promise<void>;
+  savePreset: (body: unknown) => Promise<void>;
+  deletePreset: (id: string) => Promise<void>;
+  deleteFavorite: (id: string) => Promise<void>;
+  saveTemplate: (body: unknown, id?: string) => Promise<void>;
+  deleteTemplate: (id: string) => Promise<void>;
   /** Shows a short confirmation without Undo. */
   notify: (text: string) => void;
   notifyError: (text: string) => void;
@@ -130,6 +154,8 @@ export function DayProvider({
   user: ShellUser;
   children: ReactNode;
 }) {
+  const [currentUser, setCurrentUser] = useState(user);
+  if (user.id !== currentUser.id) setCurrentUser(user);
   const [dateStr, setDateStr] = useState(localToday);
   const [db] = useState(() => new DielDatabase(user.id));
   // IndexedDB can be blocked, for example in private windows. Then every read
@@ -271,6 +297,126 @@ export function DayProvider({
     [remote, db, dateStr, load, syncNow, deleteLog, notify]
   );
 
+  const updateUserName = useCallback((name: string) => {
+    setCurrentUser((prev) => ({ ...prev, name }));
+  }, []);
+
+  const updateLog = useCallback(
+    async (
+      domain: Domain,
+      id: string,
+      body: unknown,
+      noticeArg: string | ((res: CreateLogResponse) => string)
+    ) => {
+      let res: CreateLogResponse;
+      if (remote) {
+        res = await sendJson<CreateLogResponse>(
+          `/api/${domain}/${id}`,
+          "PATCH",
+          "Could not save changes",
+          body
+        );
+        await load(dateStr);
+      } else {
+        res = await saveEntry(db, domain, {
+          ...(body as Record<string, unknown>),
+          id,
+        });
+        void syncNow();
+      }
+      const text = typeof noticeArg === "function" ? noticeArg(res) : noticeArg;
+      notify(text);
+    },
+    [remote, db, dateStr, load, syncNow, notify]
+  );
+
+  const savePreferences = useCallback(
+    async (patch: Partial<Omit<UserPreferencesDto, "userId">>) => {
+      if (remote) {
+        await sendJson("/api/preferences", "PATCH", "Could not save settings", patch);
+        await load(dateStr);
+        return;
+      }
+      await saveOfflinePreferences(db, patch);
+      void syncNow();
+    },
+    [remote, db, dateStr, load, syncNow]
+  );
+
+  const savePreset = useCallback(
+    async (body: unknown) => {
+      if (remote) {
+        await sendJson("/api/water/presets", "POST", "Could not save preset", body);
+        await load(dateStr);
+        return;
+      }
+      await saveOfflinePreset(db, body);
+      void syncNow();
+    },
+    [remote, db, dateStr, load, syncNow]
+  );
+
+  const deletePreset = useCallback(
+    async (id: string) => {
+      if (remote) {
+        await sendJson(`/api/water/presets?id=${id}`, "DELETE", "Could not delete preset");
+        await load(dateStr);
+        return;
+      }
+      await removePreset(db, id);
+      void syncNow();
+    },
+    [remote, db, dateStr, load, syncNow]
+  );
+
+  const deleteFavorite = useCallback(
+    async (id: string) => {
+      if (remote) {
+        await sendJson(`/api/food/favorites?id=${id}`, "DELETE", "Could not remove favorite");
+        await load(dateStr);
+        return;
+      }
+      await removeFavorite(db, id);
+      void syncNow();
+    },
+    [remote, db, dateStr, load, syncNow]
+  );
+
+  const saveTemplate = useCallback(
+    async (body: unknown, id?: string) => {
+      if (remote) {
+        await sendJson(
+          id ? `/api/exercise/templates/${id}` : "/api/exercise/templates",
+          id ? "PATCH" : "POST",
+          id ? "Could not update template" : "Could not create template",
+          body
+        );
+        await load(dateStr);
+        return;
+      }
+      await saveOfflineTemplate(db, body, id);
+      void syncNow();
+    },
+    [remote, db, dateStr, load, syncNow]
+  );
+
+  const deleteTemplate = useCallback(
+    async (id: string) => {
+      if (remote) {
+        await sendJson(
+          `/api/exercise/templates/${id}`,
+          "DELETE",
+          "Could not delete template"
+        );
+        await load(dateStr);
+        return;
+      }
+      await removeTemplate(db, id);
+      void syncNow();
+    },
+    [remote, db, dateStr, load, syncNow]
+  );
+
   const dismissNotice = useCallback(() => setNotice(null), []);
 
   const data = day?.data ?? null;
@@ -279,7 +425,9 @@ export function DayProvider({
 
   const value = useMemo<DayContextValue>(
     () => ({
-      user,
+      user: currentUser,
+      updateUserName,
+      offlineDb: remote ? null : db,
       dateStr,
       todayStr: localToday(),
       setDate: setDateStr,
@@ -293,14 +441,24 @@ export function DayProvider({
       sync,
       logTimestamp,
       createLog,
+      updateLog,
       deleteLog,
+      savePreferences,
+      savePreset,
+      deletePreset,
+      deleteFavorite,
+      saveTemplate,
+      deleteTemplate,
       notify,
       notifyError,
       notice,
       dismissNotice,
     }),
     [
-      user,
+      currentUser,
+      updateUserName,
+      remote,
+      db,
       dateStr,
       data,
       favorites,
@@ -310,7 +468,14 @@ export function DayProvider({
       sync,
       logTimestamp,
       createLog,
+      updateLog,
       deleteLog,
+      savePreferences,
+      savePreset,
+      deletePreset,
+      deleteFavorite,
+      saveTemplate,
+      deleteTemplate,
       notify,
       notifyError,
       notice,
