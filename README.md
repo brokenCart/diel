@@ -1,4 +1,4 @@
-# Diel — Daily Health Tracker
+# Diel: Daily Health Tracker
 
 Diel is a responsive, multi-user health tracker built with **Next.js (App Router, TypeScript)**, **Tailwind CSS**, **Drizzle ORM**, **PostgreSQL**, and **Better Auth**. It tracks four interconnected areas of daily health:
 
@@ -51,13 +51,13 @@ Open [http://localhost:3000](http://localhost:3000) and create your account.
 
 ## Available Scripts
 
-- `npm run dev` — Start Next.js development server
-- `npm run build` — Build production bundle
-- `npm run start` — Start production server
-- `npm run test` — Run Vitest unit tests
-- `npm run typecheck` — Run TypeScript type checking (`tsc --noEmit`)
-- `npm run lint` — Run ESLint
-- `npm run db:generate` — Generate Drizzle SQL migrations
-- `npm run db:migrate` — Apply Drizzle migrations
-- `npm run db:push` — Push Drizzle schema directly to PostgreSQL
-- `npm run db:studio` — Open Drizzle Studio
+- `npm run dev`: Start Next.js development server
+- `npm run build`: Build production bundle
+- `npm run start`: Start production server
+- `npm run test`: Run Vitest unit tests
+- `npm run typecheck`: Run TypeScript type checking (`tsc --noEmit`)
+- `npm run lint`: Run ESLint
+- `npm run db:generate`: Generate Drizzle SQL migrations
+- `npm run db:migrate`: Apply Drizzle migrations
+- `npm run db:push`: Push Drizzle schema directly to PostgreSQL
+- `npm run db:studio`: Open Drizzle Studio

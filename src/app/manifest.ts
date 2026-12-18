@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Diel — Daily Health Tracker",
+    name: "Diel - Daily Health Tracker",
     short_name: "Diel",
     description:
       "Multi-domain health tracker for water intake, food, exercise, and sleep.",

@@ -330,7 +330,7 @@ export function SettingsClient() {
       <Card className="border-red-200/80 dark:border-red-900/50">
         <CardHeader>
           <CardTitle className="text-red-600 dark:text-red-400">
-            Danger Zone — Delete Account
+            Delete Account
           </CardTitle>
         </CardHeader>
         <p className="mb-4 text-sm text-zinc-500 dark:text-zinc-400">

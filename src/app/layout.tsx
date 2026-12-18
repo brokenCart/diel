@@ -4,7 +4,7 @@ import { ThemeProvider } from "@/components/providers/theme-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Diel — Daily Health Tracker",
+  title: "Diel - Daily Health Tracker",
   description:
     "Track water intake, nutrition, exercise, and sleep in one clean daily dashboard.",
   icons: {

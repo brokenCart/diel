@@ -490,7 +490,7 @@ export function ExerciseClient() {
                               {formatWeight(s.weightKg, unitSystem)}
                             </td>
                             <td className="py-1.5 pr-3">{s.reps}</td>
-                            <td className="py-1.5">{s.rpe ?? "—"}</td>
+                            <td className="py-1.5">{s.rpe ?? "-"}</td>
                           </tr>
                         ))}
                       </tbody>

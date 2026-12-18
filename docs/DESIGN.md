@@ -1,4 +1,4 @@
-# Diel — Technical Design & Phased Implementation Roadmap
+# Diel: Technical Design & Phased Implementation Roadmap
 
 **Diel** is a multi-user, offline-first responsive web application (PWA) for tracking four interconnected pillars of daily health: **Water Intake**, **Food & Nutrition**, **Exercise & Strength**, and **Sleep**. Designed with a clean Apple Health / Oura aesthetic, Diel balances frictionless 1-tap logging with deep domain tracking, AI-assisted insights, and wearable data imports.
 
@@ -148,7 +148,7 @@ User-provided AI API keys (Phase 4) will be encrypted server-side using AES-256-
 
 ## 5. Five-Phase Implementation Roadmap
 
-### Phase 1 — Core Foundation, Auth, Dashboard & Manual Logging (Current Scope)
+### Phase 1: Core Foundation, Auth, Dashboard & Manual Logging (Current Scope)
 - Next.js App Router + TypeScript + Tailwind CSS v4 + Drizzle PostgreSQL schema (all Phase 1–5 tables defined cleanly).
 - Better Auth (email/password + optional Google & GitHub OAuth).
 - Responsive Apple Health / Oura UI shell (desktop sidebar, mobile bottom nav, Light/Dark mode toggle) + installable PWA manifest.
@@ -157,23 +157,23 @@ User-provided AI API keys (Phase 4) will be encrypted server-side using AES-256-
 - **Settings**: metric/imperial units, daily goals, JSON/CSV data export, self-service account deletion.
 - Unit tests for domain math, units, hydration, sleep attribution, streaks, CSV sanitization, and Zod validators.
 
-### Phase 2 — Nutrition Search, Workout Routines & Analytics
+### Phase 2: Nutrition Search, Workout Routines & Analytics
 - Nutrition DB search proxy & cache (Open Food Facts + USDA FoodData Central) with barcode & serving multiplier support.
 - Seeded `exercise_library`, custom `workout_templates`, live rest timer, and automatic Personal Record (PR) detection on `workout_sets`.
 - Weekly & monthly trend charts per domain + cross-domain correlation visualizations (e.g., sleep duration/quality vs. next-day workout volume, hydration vs. exercise).
 
-### Phase 3 — Offline-First PWA & Web Push Reminders
+### Phase 3: Offline-First PWA & Web Push Reminders
 - Service Worker (`serwist` / Workbox) with app shell caching.
 - Client-side IndexedDB mirror & outbox queue (`dexie`) enabling offline logging for all 4 domains.
 - `/api/sync` delta pull/push endpoint using `updatedAt` and `deletedAt` tombstones with Last-Write-Wins conflict resolution.
 - Web Push subscription management (`push_subscriptions`) and scheduled reminders (`reminder_schedules`) for hydration, meals, workouts, and bedtime.
 
-### Phase 4 — Pluggable AI Logging & Health Coach
+### Phase 4: Pluggable AI Logging & Health Coach
 - Vercel AI SDK adapter defaulting to Google Gemini, swappable to OpenAI/Anthropic, with optional encrypted user BYOK key in Settings.
 - Natural-language meal parser (`"2 scrambled eggs, sourdough toast, and black coffee"`) & ephemeral meal photo estimation (optional S3/R2 storage).
 - AI Health Coach generating weekly summaries, anomaly detection, and actionable habit recommendations stored in `ai_insights`.
 
-### Phase 5 — Wearable Imports & Strava Live Sync
+### Phase 5: Wearable Imports & Strava Live Sync
 - Streaming/chunked parsers for Apple Health (`export.xml`), Google Health Connect (JSON), Strava (`GPX`/`TCX`), and generic CSV.
 - Idempotent ingestion keyed on `(user_id, source, external_id)` with `import_jobs` progress tracking.
 - Strava OAuth2 connection (`wearable_connections`) + webhook receiver for automatic workout syncing.
