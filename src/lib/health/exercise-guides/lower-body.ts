@@ -65,7 +65,7 @@ export const LOWER_BODY_GUIDES: readonly ExerciseGuide[] = [
         headTiltDeg: f.torso > -75 ? 10 : 0,
         nearHand: barPos,
         nearFoot: [120, FLOOR_Y - 2],
-        armBend: 1,
+        armBend: -1,
         legBend: -1,
         equipment: (rig) => [
           {

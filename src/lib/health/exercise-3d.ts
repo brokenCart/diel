@@ -2,9 +2,11 @@ import {
   CENTER_X,
   type EquipmentSpec,
   FLOOR_Y,
+  FOREARM,
   type LimbRig,
   type MuscleZone,
   type Point,
+  UPPER_ARM,
   type ViewAngle,
 } from "@/lib/health/exercise-kinematics";
 
@@ -191,7 +193,7 @@ const SIDE_PROFILES: Readonly<Record<string, Partial<SideWidthProfile>>> = {
   "chest-dip": { elbowZ: 18, handZ: 17.5, footZ: 7 },
   dip: { elbowZ: 17.5, handZ: 17, footZ: 7 },
   "overhead-press": { elbowZ: 17.5, handZ: 18, footZ: 10 },
-  "rear-delt-fly": { elbowZ: 17, handZ: 16, rearFlareFactor: 0.45 },
+  "rear-delt-fly": { elbowZ: 17, handZ: 16, rearFlareFactor: 0.2 },
   "barbell-row": { elbowZ: 18, handZ: 18.5, kneeZ: 11, footZ: 10.5 },
   "dumbbell-row": { elbowZ: 15.5, handZ: 14.5, kneeZ: 10, footZ: 10 },
   "seated-cable-row": { elbowZ: 13, handZ: 6.5, kneeZ: 10, footZ: 9.5 },
@@ -291,17 +293,6 @@ function pointFromVec3XZ(origin: Vec3, angleDeg: number, dist: number): Vec3 {
     y: origin.y + Math.sin(rad) * dist,
     z: origin.z,
   };
-}
-
-/** Computes horizontal centering pivot in SVG pixels so rotating any exercise stays inside the viewport. */
-function computePivotX(rig: LimbRig): number {
-  if (rig.view === "front") return CENTER_X;
-  const xMid =
-    (rig.shoulderL[0] + rig.shoulderR[0] + rig.hipL[0] + rig.hipR[0]) / 4;
-  // Preserve 2D alignment when already near viewport center; gently recenter wide layouts
-  const offset = xMid - CENTER_X;
-  if (Math.abs(offset) <= 14) return CENTER_X;
-  return CENTER_X + clamp(offset * 0.45, -18, 18);
 }
 
 function liftSideEquipment(
@@ -670,11 +661,16 @@ function liftSideEquipment(
 }
 
 function liftDumbbellFlyTo3D(rig: LimbRig): Rig3D {
-  const halfSpan = Math.abs(rig.handR[0] - rig.handL[0]) * 0.5;
-  const openRatio = clamp((halfSpan - 7) / 34, 0, 1);
+  const phiDeg =
+    (Math.atan2(rig.handR[0] - rig.shoulderR[0], rig.shoulderR[1] - rig.handR[1]) *
+      180) /
+    Math.PI;
+  const openRatio = clamp((phiDeg - 16) / 82, 0, 1);
 
-  const shoulderL = v3(-24, 115, 13.5);
-  const shoulderR = v3(-24, 115, -13.5);
+  const shoulderY = 115;
+  const shoulderZ = 13.5;
+  const shoulderL = v3(-24, shoulderY, shoulderZ);
+  const shoulderR = v3(-24, shoulderY, -shoulderZ);
   const hipL = v3(14, 117, 8.5);
   const hipR = v3(14, 117, -8.5);
   const kneeL = v3(36, 116, 10);
@@ -684,17 +680,32 @@ function liftDumbbellFlyTo3D(rig: LimbRig): Rig3D {
   const footL = v3(49, 152, 10.5);
   const footR = v3(49, 152, -10.5);
 
-  const elbowSpreadZ = lerpNum(11, 29, openRatio);
-  const elbowY = lerpNum(96, 117, openRatio);
-  const elbowX = lerpNum(-20, -22, openRatio);
-  const handSpreadZ = lerpNum(5, 43, openRatio);
-  const handY = lerpNum(76, 112, openRatio);
-  const handX = lerpNum(-21, -22, openRatio);
+  // Polar fly sweep around shoulders in (y, z) with constant upper-arm (21) & forearm (20) lengths
+  const sweepDeg = lerpNum(-4, 78, openRatio);
+  const bendHalfDeg = lerpNum(18, 12, openRatio);
+  const uRad = ((sweepDeg + bendHalfDeg) * Math.PI) / 180;
+  const fRad = ((sweepDeg - bendHalfDeg) * Math.PI) / 180;
 
-  const elbowL = v3(elbowX, elbowY, elbowSpreadZ);
-  const elbowR = v3(elbowX, elbowY, -elbowSpreadZ);
-  const handL = v3(handX, handY, handSpreadZ);
-  const handR = v3(handX, handY, -handSpreadZ);
+  const elbowL = v3(
+    -24,
+    shoulderY - Math.cos(uRad) * UPPER_ARM,
+    shoulderZ + Math.sin(uRad) * UPPER_ARM
+  );
+  const elbowR = v3(
+    -24,
+    shoulderY - Math.cos(uRad) * UPPER_ARM,
+    -shoulderZ - Math.sin(uRad) * UPPER_ARM
+  );
+  const handL = v3(
+    -24,
+    elbowL.y - Math.cos(fRad) * FOREARM,
+    elbowL.z + Math.sin(fRad) * FOREARM
+  );
+  const handR = v3(
+    -24,
+    elbowR.y - Math.cos(fRad) * FOREARM,
+    elbowR.z - Math.sin(fRad) * FOREARM
+  );
 
   const eq: Equipment3D[] = [
     { kind: "quad", corners: quadOnY(-44, 24, 122, 10.5), role: "bg", fill: "fill", strokeWidth: 1.4 },
@@ -750,34 +761,55 @@ function liftDumbbellFlyTo3D(rig: LimbRig): Rig3D {
 function liftRussianTwistTo3D(rig: LimbRig): Rig3D {
   const handMidX = (rig.handL[0] + rig.handR[0]) * 0.5;
   const twistRatio = clamp((CENTER_X - handMidX) / 28, -1, 1);
-  const torsoTwistYaw = twistRatio * 0.52;
+  const torsoTwistYaw = twistRatio * 0.72;
   const cosT = Math.cos(torsoTwistYaw);
   const sinT = Math.sin(torsoTwistYaw);
 
   const shoulderBaseX = -22;
   const shoulderY = 113;
-  const sSpan = 13.5;
-  const shoulderL = v3(shoulderBaseX - sinT * sSpan, shoulderY, cosT * sSpan);
-  const shoulderR = v3(shoulderBaseX + sinT * sSpan, shoulderY, -cosT * sSpan);
+  const rotateLocal = (lx: number, ly: number, lz: number): Vec3 =>
+    v3(
+      shoulderBaseX + lx * cosT - lz * sinT,
+      shoulderY + ly,
+      lx * sinT + lz * cosT
+    );
 
-  const handZ = clamp((CENTER_X - rig.handR[0]) * 0.9, -28, 28);
-  const handL = v3(8 + Math.abs(twistRatio) * 4, rig.handL[1] - 4, handZ + 3.5);
-  const handR = v3(8 + Math.abs(twistRatio) * 4, rig.handR[1] - 4, handZ - 3.5);
-  const elbowL = v3(-6, 121, lerpNum(shoulderL.z, handL.z, 0.55) + 4);
-  const elbowR = v3(-6, 121, lerpNum(shoulderR.z, handR.z, 0.55) - 4);
+  // Rotate shoulders, elbows, and clasped hands together to keep upper-arm (21) and forearm (20) lengths exact
+  const shoulderL = rotateLocal(0, 0, 13.5);
+  const shoulderR = rotateLocal(0, 0, -13.5);
+  const elbowL = rotateLocal(12, 16.8, 17.5);
+  const elbowR = rotateLocal(12, 16.8, -17.5);
+  const handL = rotateLocal(26.5, 11, 5);
+  const handR = rotateLocal(26.5, 11, -5);
+  const bellAxis = normalizeVec3(subVec3(handL, handR), v3(0, 0, 1));
+  const handMid = lerpVec3(handL, handR, 0.5);
 
   const eq: Equipment3D[] = [
     { kind: "mat", corners: quadOnY(-46, 52, FLOOR_Y, 20) },
     {
       kind: "capsule",
-      a: v3(handL.x, handL.y, handZ - 5),
-      b: v3(handR.x, handR.y, handZ + 5),
+      a: addVec3(handMid, v3(-bellAxis.x * 5, -bellAxis.y * 5, -bellAxis.z * 5)),
+      b: addVec3(handMid, v3(bellAxis.x * 5, bellAxis.y * 5, bellAxis.z * 5)),
       width: 2.6,
       role: "fg",
       fill: "exercise",
     },
-    { kind: "disc", center: v3(handL.x, handL.y, handZ - 5), normal: v3(0, 0, 1), radius: 3.4, role: "fg", variant: "plate" },
-    { kind: "disc", center: v3(handR.x, handR.y, handZ + 5), normal: v3(0, 0, 1), radius: 3.4, role: "fg", variant: "plate" },
+    {
+      kind: "disc",
+      center: addVec3(handMid, v3(-bellAxis.x * 5, -bellAxis.y * 5, -bellAxis.z * 5)),
+      normal: bellAxis,
+      radius: 3.4,
+      role: "fg",
+      variant: "plate",
+    },
+    {
+      kind: "disc",
+      center: addVec3(handMid, v3(bellAxis.x * 5, bellAxis.y * 5, bellAxis.z * 5)),
+      normal: bellAxis,
+      radius: 3.4,
+      role: "fg",
+      variant: "plate",
+    },
   ];
 
   return {
@@ -1060,7 +1092,7 @@ export function liftRigTo3D(rig: LimbRig, guideSlug?: string): Rig3D {
   }
 
   const facing = rig.facing ?? 1;
-  const pivotX = computePivotX(rig);
+  const pivotX = CENTER_X;
   const override = guideSlug ? SIDE_PROFILES[guideSlug] : undefined;
   const profile: SideWidthProfile = { ...DEFAULT_SIDE_PROFILE, ...override };
 

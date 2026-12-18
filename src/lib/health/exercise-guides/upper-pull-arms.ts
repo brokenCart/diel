@@ -3,6 +3,7 @@ import {
   buildSidePose,
   CENTER_X,
   FLOOR_Y,
+  pointFrom,
   sampleTimeline,
 } from "@/lib/health/exercise-kinematics";
 import type { ExerciseGuide } from "./types";
@@ -57,7 +58,6 @@ export const UPPER_PULL_ARMS_GUIDES: readonly ExerciseGuide[] = [
         ],
         t
       );
-      const shoulderY = f.pelvisY - 38;
       return buildFrontPose({
         pelvis: [CENTER_X, f.pelvisY],
         torsoAngleDeg: -90,
@@ -65,8 +65,8 @@ export const UPPER_PULL_ARMS_GUIDES: readonly ExerciseGuide[] = [
         handR: [146, 26],
         footL: [111, f.pelvisY + 49],
         footR: [129, f.pelvisY + 49],
-        armPoleL: [CENTER_X - 54, shoulderY + 28],
-        armPoleR: [CENTER_X + 54, shoulderY + 28],
+        armBendL: -1,
+        armBendR: 1,
         equipment: [{ kind: "pullupBar", y: 26, x1: 68, x2: 172, uprights: true }],
       });
     },
@@ -120,7 +120,6 @@ export const UPPER_PULL_ARMS_GUIDES: readonly ExerciseGuide[] = [
         ],
         t
       );
-      const shoulderY = f.pelvisY - 38;
       return buildFrontPose({
         pelvis: [CENTER_X, f.pelvisY],
         torsoAngleDeg: -90,
@@ -128,8 +127,8 @@ export const UPPER_PULL_ARMS_GUIDES: readonly ExerciseGuide[] = [
         handR: [134, 26],
         footL: [112, f.pelvisY + 49],
         footR: [128, f.pelvisY + 49],
-        armPoleL: [CENTER_X - 42, shoulderY + 44],
-        armPoleR: [CENTER_X + 42, shoulderY + 44],
+        armBendL: -1,
+        armBendR: 1,
         equipment: [{ kind: "pullupBar", y: 26, x1: 68, x2: 172, uprights: true }],
       });
     },
@@ -335,8 +334,8 @@ export const UPPER_PULL_ARMS_GUIDES: readonly ExerciseGuide[] = [
         handR: [CENTER_X + f.dx, f.hy],
         footL: [104, FLOOR_Y - 2],
         footR: [136, FLOOR_Y - 2],
-        armPoleL: [CENTER_X - 54, 98],
-        armPoleR: [CENTER_X + 54, 98],
+        armBendL: -1,
+        armBendR: 1,
         equipment: (rig) => [
           { kind: "bench", variant: "upright", seatX: CENTER_X, y: 118 },
           {
@@ -611,10 +610,10 @@ export const UPPER_PULL_ARMS_GUIDES: readonly ExerciseGuide[] = [
     sample: (t) => {
       const f = sampleTimeline(
         [
-          { at: 0, hx: 122, hy: 101 },
-          { at: 0.48, hx: 135, hy: 68 },
-          { at: 0.58, hx: 135, hy: 68 },
-          { at: 0.9, hx: 122, hy: 101 },
+          { at: 0, forearmDeg: 80 },
+          { at: 0.48, forearmDeg: -50 },
+          { at: 0.58, forearmDeg: -50 },
+          { at: 0.9, forearmDeg: 80 },
         ],
         t
       );
@@ -622,7 +621,7 @@ export const UPPER_PULL_ARMS_GUIDES: readonly ExerciseGuide[] = [
         hip: [118, 101],
         torsoAngleDeg: -90,
         facing: 1,
-        nearHand: [f.hx, f.hy],
+        nearHand: pointFrom([119, 85], f.forearmDeg, 20),
         nearFoot: [120, FLOOR_Y - 2],
         armBend: 1,
         legBend: -1,
@@ -680,10 +679,10 @@ export const UPPER_PULL_ARMS_GUIDES: readonly ExerciseGuide[] = [
     sample: (t) => {
       const f = sampleTimeline(
         [
-          { at: 0, rx: 122, ry: 100, lx: 118, ly: 99 },
-          { at: 0.25, rx: 135, ry: 68, lx: 118, ly: 99 },
-          { at: 0.5, rx: 122, ry: 100, lx: 118, ly: 99 },
-          { at: 0.75, rx: 122, ry: 100, lx: 132, ly: 66 },
+          { at: 0, rDeg: 80, lDeg: 80 },
+          { at: 0.25, rDeg: -50, lDeg: 80 },
+          { at: 0.5, rDeg: 80, lDeg: 80 },
+          { at: 0.75, rDeg: 80, lDeg: -50 },
         ],
         t
       );
@@ -691,8 +690,8 @@ export const UPPER_PULL_ARMS_GUIDES: readonly ExerciseGuide[] = [
         hip: [118, 101],
         torsoAngleDeg: -90,
         facing: 1,
-        nearHand: [f.rx, f.ry],
-        farHand: [f.lx, f.ly],
+        nearHand: pointFrom([119, 85], f.rDeg, 20),
+        farHand: pointFrom([116, 82], f.lDeg, 20),
         nearFoot: [120, FLOOR_Y - 2],
         armBend: 1,
         legBend: -1,
@@ -749,10 +748,10 @@ export const UPPER_PULL_ARMS_GUIDES: readonly ExerciseGuide[] = [
     sample: (t) => {
       const f = sampleTimeline(
         [
-          { at: 0, hx: 123, hy: 100 },
-          { at: 0.48, hx: 136, hy: 67 },
-          { at: 0.58, hx: 136, hy: 67 },
-          { at: 0.9, hx: 123, hy: 100 },
+          { at: 0, forearmDeg: 80 },
+          { at: 0.48, forearmDeg: -50 },
+          { at: 0.58, forearmDeg: -50 },
+          { at: 0.9, forearmDeg: 80 },
         ],
         t
       );
@@ -760,7 +759,7 @@ export const UPPER_PULL_ARMS_GUIDES: readonly ExerciseGuide[] = [
         hip: [118, 101],
         torsoAngleDeg: -90,
         facing: 1,
-        nearHand: [f.hx, f.hy],
+        nearHand: pointFrom([119, 85], f.forearmDeg, 20),
         nearFoot: [120, FLOOR_Y - 2],
         armBend: 1,
         legBend: -1,

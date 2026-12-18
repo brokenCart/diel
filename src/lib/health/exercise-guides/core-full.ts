@@ -3,6 +3,7 @@ import {
   buildSidePose,
   CENTER_X,
   FLOOR_Y,
+  pointFrom,
   sampleTimeline,
 } from "@/lib/health/exercise-kinematics";
 import type { ExerciseGuide } from "./types";
@@ -381,19 +382,21 @@ export const CORE_FULL_GUIDES: readonly ExerciseGuide[] = [
     sample: (t) => {
       const f = sampleTimeline(
         [
-          { at: 0, hipX: 100, hipY: 108, torso: -24, hx: 108, hy: 122, kbDeg: 35 },
-          { at: 0.48, hipX: 118, hipY: 101, torso: -90, hx: 156, hy: 68, kbDeg: -75 },
-          { at: 0.56, hipX: 118, hipY: 101, torso: -90, hx: 156, hy: 68, kbDeg: -75 },
-          { at: 0.9, hipX: 100, hipY: 108, torso: -24, hx: 108, hy: 122, kbDeg: 35 },
+          { at: 0, hipX: 100, hipY: 108, torso: -24, armDeg: 122, kbDeg: 35 },
+          { at: 0.25, hipX: 109, hipY: 104, torso: -57, armDeg: 55, kbDeg: -20 },
+          { at: 0.48, hipX: 118, hipY: 101, torso: -90, armDeg: 7, kbDeg: -75 },
+          { at: 0.56, hipX: 118, hipY: 101, torso: -90, armDeg: 7, kbDeg: -75 },
+          { at: 0.9, hipX: 100, hipY: 108, torso: -24, armDeg: 122, kbDeg: 35 },
         ],
         t
       );
+      const shoulder = pointFrom([f.hipX, f.hipY], f.torso, 38);
       return buildSidePose({
         hip: [f.hipX, f.hipY],
         torsoAngleDeg: f.torso,
         facing: 1,
         headTiltDeg: f.torso > -55 ? 16 : 0,
-        nearHand: [f.hx, f.hy],
+        nearHand: pointFrom(shoulder, f.armDeg, 38),
         nearFoot: [120, FLOOR_Y - 2],
         armBend: 1,
         legBend: -1,
@@ -524,7 +527,7 @@ export const CORE_FULL_GUIDES: readonly ExerciseGuide[] = [
         headTiltDeg: f.headTilt,
         nearHand: [f.hx, f.hy],
         nearFoot: [120, FLOOR_Y - 2],
-        armBend: f.hy < 52 ? -1 : 1,
+        armBend: 1,
         legBend: -1,
         equipment: (rig) => [
           {
@@ -580,19 +583,20 @@ export const CORE_FULL_GUIDES: readonly ExerciseGuide[] = [
     sample: (t) => {
       const f = sampleTimeline(
         [
-          { at: 0, hipX: 118, hipY: 101, torso: -90, hx: 120, hy: 100, fx: 120, fy: 151, fdeg: 8 },
-          { at: 0.2, hipX: 108, hipY: 130, torso: -35, hx: 138, hy: 147, fx: 118, fy: 151, fdeg: 8 },
-          { at: 0.45, hipX: 110, hipY: 126, torso: -16, hx: 152, hy: 149, fx: 64, fy: 144, fdeg: 85 },
-          { at: 0.7, hipX: 110, hipY: 128, torso: -42, hx: 138, hy: 147, fx: 118, fy: 151, fdeg: 8 },
-          { at: 0.86, hipX: 118, hipY: 86, torso: -90, hx: 120, hy: 13, fx: 120, fy: 134, fdeg: 20 },
+          { at: 0, hipX: 118, hipY: 101, torso: -90, armDeg: 86, reach: 36, fx: 120, fy: 151, fdeg: 8 },
+          { at: 0.18, hipX: 108, hipY: 130, torso: -35, armDeg: 90, reach: 39, fx: 118, fy: 151, fdeg: 8 },
+          { at: 0.39, hipX: 110, hipY: 126, torso: -16, armDeg: 80, reach: 34, fx: 64, fy: 144, fdeg: 85 },
+          { at: 0.56, hipX: 110, hipY: 128, torso: -42, armDeg: 90, reach: 39, fx: 118, fy: 151, fdeg: 8 },
+          { at: 0.78, hipX: 118, hipY: 88, torso: -90, armDeg: -30, reach: 37, fx: 120, fy: 136, fdeg: 20 },
         ],
         t
       );
+      const shoulder = pointFrom([f.hipX, f.hipY], f.torso, 38);
       return buildSidePose({
         hip: [f.hipX, f.hipY],
         torsoAngleDeg: f.torso,
         facing: 1,
-        nearHand: [f.hx, f.hy],
+        nearHand: pointFrom(shoulder, f.armDeg, f.reach),
         nearFoot: [f.fx, f.fy],
         armBend: 1,
         legBend: -1,

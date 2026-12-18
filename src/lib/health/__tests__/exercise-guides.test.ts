@@ -404,6 +404,110 @@ describe("exercise vector guides", () => {
     }
   });
 
+  it("maintains smooth joint trajectories, constant bone lengths, and zero elbow snaps across 200 frames for all 65 guides", () => {
+    const N = 200;
+    const d3 = (
+      a: { x: number; y: number; z: number },
+      b: { x: number; y: number; z: number }
+    ) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+    const armAngleDeg = (a: Point, b: Point) =>
+      (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+    const angleDeltaDeg = (a: number, b: number) =>
+      Math.abs((((b - a + 540) % 360) + 360) % 360 - 180);
+    const bendCross2D = (s: Point, e: Point, h: Point) =>
+      (e[0] - s[0]) * (h[1] - s[1]) - (e[1] - s[1]) * (h[0] - s[0]);
+
+    for (const guide of EXERCISE_GUIDES) {
+      const rigs2 = Array.from({ length: N }, (_, i) => guide.sample(i / N));
+      const rigs3 = rigs2.map((r) => liftRigTo3D(r, guide.slug));
+
+      let minUA = Number.POSITIVE_INFINITY;
+      let maxUA = 0;
+      let minFA = Number.POSITIVE_INFINITY;
+      let maxFA = 0;
+      let prevSignL = 0;
+      let prevSignR = 0;
+
+      for (let i = 0; i < N; i += 1) {
+        const p3 = rigs3[(i - 1 + N) % N];
+        const r = rigs2[i];
+        const rN = rigs2[(i + 1) % N];
+        const c3 = rigs3[i];
+        const n3 = rigs3[(i + 1) % N];
+
+        const maxJump2D = Math.max(
+          dist(r.elbowL, rN.elbowL),
+          dist(r.elbowR, rN.elbowR),
+          dist(r.handL, rN.handL),
+          dist(r.handR, rN.handR),
+          dist(r.kneeL, rN.kneeL),
+          dist(r.kneeR, rN.kneeR)
+        );
+        expect(maxJump2D, `${guide.slug} 2D frame=${i} jump`).toBeLessThan(4.5);
+
+        const maxJump3D = Math.max(
+          d3(c3.elbowL, n3.elbowL),
+          d3(c3.elbowR, n3.elbowR),
+          d3(c3.handL, n3.handL),
+          d3(c3.handR, n3.handR),
+          d3(c3.kneeL, n3.kneeL),
+          d3(c3.kneeR, n3.kneeR)
+        );
+        expect(maxJump3D, `${guide.slug} 3D frame=${i} jump`).toBeLessThan(4.5);
+
+        const maxDeg = Math.max(
+          angleDeltaDeg(armAngleDeg(r.shoulderL, r.elbowL), armAngleDeg(rN.shoulderL, rN.elbowL)),
+          angleDeltaDeg(armAngleDeg(r.shoulderR, r.elbowR), armAngleDeg(rN.shoulderR, rN.elbowR)),
+          angleDeltaDeg(armAngleDeg(r.elbowL, r.handL), armAngleDeg(rN.elbowL, rN.handL)),
+          angleDeltaDeg(armAngleDeg(r.elbowR, r.handR), armAngleDeg(rN.elbowR, rN.handR))
+        );
+        expect(maxDeg, `${guide.slug} frame=${i} arm deg step`).toBeLessThan(18);
+
+        const jerkR = Math.hypot(
+          n3.elbowR.x - c3.elbowR.x - (c3.elbowR.x - p3.elbowR.x),
+          n3.elbowR.y - c3.elbowR.y - (c3.elbowR.y - p3.elbowR.y),
+          n3.elbowR.z - c3.elbowR.z - (c3.elbowR.z - p3.elbowR.z)
+        );
+        const jerkL = Math.hypot(
+          n3.elbowL.x - c3.elbowL.x - (c3.elbowL.x - p3.elbowL.x),
+          n3.elbowL.y - c3.elbowL.y - (c3.elbowL.y - p3.elbowL.y),
+          n3.elbowL.z - c3.elbowL.z - (c3.elbowL.z - p3.elbowL.z)
+        );
+        expect(Math.max(jerkR, jerkL), `${guide.slug} frame=${i} 3D elbow jerk`).toBeLessThan(2.0);
+
+        for (const side of ["L", "R"] as const) {
+          const sPt = side === "L" ? c3.shoulderL : c3.shoulderR;
+          const ePt = side === "L" ? c3.elbowL : c3.elbowR;
+          const hPt = side === "L" ? c3.handL : c3.handR;
+          const ua = d3(sPt, ePt);
+          const fa = d3(ePt, hPt);
+          minUA = Math.min(minUA, ua);
+          maxUA = Math.max(maxUA, ua);
+          minFA = Math.min(minFA, fa);
+          maxFA = Math.max(maxFA, fa);
+        }
+
+        const crossL = bendCross2D(r.shoulderL, r.elbowL, r.handL);
+        const crossR = bendCross2D(r.shoulderR, r.elbowR, r.handR);
+        const signL = Math.abs(crossL) < 10 ? 0 : Math.sign(crossL);
+        const signR = Math.abs(crossR) < 10 ? 0 : Math.sign(crossR);
+        if (prevSignL !== 0 && signL !== 0) {
+          expect(signL, `${guide.slug} frame=${i} left elbow flip`).toBe(prevSignL);
+        }
+        if (prevSignR !== 0 && signR !== 0) {
+          expect(signR, `${guide.slug} frame=${i} right elbow flip`).toBe(prevSignR);
+        }
+        if (signL !== 0) prevSignL = signL;
+        if (signR !== 0) prevSignR = signR;
+      }
+
+      expect(maxUA - minUA, `${guide.slug} 3D upper-arm drift`).toBeLessThanOrEqual(2.5);
+      expect(maxFA - minFA, `${guide.slug} 3D forearm drift`).toBeLessThanOrEqual(2.5);
+      expect(minUA, `${guide.slug} min 3D upper-arm length`).toBeGreaterThanOrEqual(18);
+      expect(minFA, `${guide.slug} min 3D forearm length`).toBeGreaterThanOrEqual(17);
+    }
+  });
+
   it("resolves exact names, aliases, custom fallbacks, and phases", () => {
     expect(resolveExerciseGuide("")).toBeNull();
     expect(resolveExerciseGuide("   ", { category: "strength" })).toBeNull();

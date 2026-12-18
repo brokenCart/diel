@@ -3,6 +3,7 @@ import {
   buildSidePose,
   CENTER_X,
   FLOOR_Y,
+  pointFrom,
   sampleTimeline,
 } from "@/lib/health/exercise-kinematics";
 import type { ExerciseGuide } from "./types";
@@ -57,8 +58,8 @@ export const CARDIO_MOBILITY_SPORTS_GUIDES: readonly ExerciseGuide[] = [
         hip: [116, hipY],
         torsoAngleDeg: -76,
         facing: 1,
-        nearHand: [120 - s * 22, 75 + c * 6],
-        farHand: [120 + s * 22, 75 - c * 6],
+        nearHand: [120 - s * 22, 84 + c * 7],
+        farHand: [120 + s * 22, 84 - c * 7],
         nearFoot: [116 + s * 24, 149 - Math.max(0, c) * 14],
         farFoot: [116 - s * 24, 149 - Math.max(0, -c) * 14],
         armBend: 1,
@@ -262,8 +263,8 @@ export const CARDIO_MOBILITY_SPORTS_GUIDES: readonly ExerciseGuide[] = [
         farHand,
         nearFoot: [52, 95 + kick],
         farFoot: [52, 95 - kick],
-        armBend: Math.sin(th) >= 0 ? 1 : -1,
-        farArmBend: Math.sin(th + Math.PI) >= 0 ? 1 : -1,
+        armBend: -1,
+        farArmBend: -1,
         legBend: -1,
         nearFootAngleDeg: 175,
         farFootAngleDeg: 175,
@@ -367,6 +368,8 @@ export const CARDIO_MOBILITY_SPORTS_GUIDES: readonly ExerciseGuide[] = [
         handR: [148, pelvisY - 9],
         footL: [113, FLOOR_Y - 2 - air * 9],
         footR: [127, FLOOR_Y - 2 - air * 9],
+        armBendL: 1,
+        armBendR: -1,
         equipment: (rig) => [
           { kind: "jumpRope", handL: rig.handL, handR: rig.handR, phase: t },
         ],
@@ -465,21 +468,25 @@ export const CARDIO_MOBILITY_SPORTS_GUIDES: readonly ExerciseGuide[] = [
     sample: (t) => {
       const f = sampleTimeline(
         [
-          { at: 0, pelvisY: 101, handX: 18, handY: 96, footX: 8, footY: FLOOR_Y - 2 },
-          { at: 0.24, pelvisY: 97, handX: 46, handY: 54, footX: 18, footY: FLOOR_Y - 5 },
-          { at: 0.48, pelvisY: 96, handX: 16, handY: 26, footX: 24, footY: FLOOR_Y - 5 },
-          { at: 0.72, pelvisY: 97, handX: 46, handY: 54, footX: 18, footY: FLOOR_Y - 5 },
-          { at: 0.95, pelvisY: 101, handX: 18, handY: 96, footX: 8, footY: FLOOR_Y - 2 },
+          { at: 0, pelvisY: 101, armDeg: 68, footX: 8, footY: FLOOR_Y - 2 },
+          { at: 0.24, pelvisY: 97, armDeg: 0, footX: 18, footY: FLOOR_Y - 5 },
+          { at: 0.48, pelvisY: 96, armDeg: -74, footX: 24, footY: FLOOR_Y - 5 },
+          { at: 0.72, pelvisY: 97, armDeg: 0, footX: 18, footY: FLOOR_Y - 5 },
+          { at: 0.95, pelvisY: 101, armDeg: 68, footX: 8, footY: FLOOR_Y - 2 },
         ],
         t
       );
+      const shoulderY = f.pelvisY - 38;
+      const handR = pointFrom([CENTER_X + 13.5, shoulderY], f.armDeg, 38.5);
       return buildFrontPose({
         pelvis: [CENTER_X, f.pelvisY],
         torsoAngleDeg: -90,
-        handL: [CENTER_X - f.handX, f.handY],
-        handR: [CENTER_X + f.handX, f.handY],
+        handL: [2 * CENTER_X - handR[0], handR[1]],
+        handR,
         footL: [CENTER_X - f.footX, f.footY],
         footR: [CENTER_X + f.footX, f.footY],
+        armBendL: -1,
+        armBendR: 1,
       });
     },
   },
@@ -951,6 +958,7 @@ export const CARDIO_MOBILITY_SPORTS_GUIDES: readonly ExerciseGuide[] = [
           { at: 0, hx: 86, hy: 86, rDeg: 170, torso: -76 },
           { at: 0.42, hx: 138, hy: 78, rDeg: -10, torso: -82 },
           { at: 0.65, hx: 136, hy: 54, rDeg: -55, torso: -86 },
+          { at: 0.8, hx: 118, hy: 96, rDeg: 75, torso: -80 },
           { at: 0.94, hx: 86, hy: 86, rDeg: 170, torso: -76 },
         ],
         t
@@ -1020,8 +1028,8 @@ export const CARDIO_MOBILITY_SPORTS_GUIDES: readonly ExerciseGuide[] = [
         handR: [f.rhx, f.rhy],
         footL: [f.lfx, f.lfy],
         footR: [f.rfx, f.rfy],
-        armPoleL: [CENTER_X - 44, f.py - 28],
-        armPoleR: [CENTER_X + 44, f.py - 28],
+        armBendL: -1,
+        armBendR: 1,
         legPoleL: [CENTER_X - 15, f.py + 12],
         legPoleR: [CENTER_X + 15, f.py + 12],
         equipment: [

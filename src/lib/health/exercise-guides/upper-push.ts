@@ -3,6 +3,7 @@ import {
   buildSidePose,
   CENTER_X,
   FLOOR_Y,
+  pointFrom,
   sampleTimeline,
 } from "@/lib/health/exercise-kinematics";
 import type { ExerciseGuide } from "./types";
@@ -328,15 +329,16 @@ export const UPPER_PUSH_GUIDES: readonly ExerciseGuide[] = [
     sample: (t) => {
       const f = sampleTimeline(
         [
-          { at: 0, dx: 12, dy: 34 },
-          { at: 0.48, dx: 36, dy: -4 },
-          { at: 0.58, dx: 36, dy: -4 },
-          { at: 0.9, dx: 12, dy: 34 },
+          { at: 0, armDeg: -74 },
+          { at: 0.48, armDeg: 8 },
+          { at: 0.58, armDeg: 8 },
+          { at: 0.9, armDeg: -74 },
         ],
         t
       );
       const shoulderY = 86;
       const shoulderHalf = 13.5;
+      const handR = pointFrom([CENTER_X + shoulderHalf, shoulderY], f.armDeg, 35);
       return buildFrontPose({
         pelvis: [CENTER_X, 124],
         torsoAngleDeg: -90,
@@ -344,12 +346,12 @@ export const UPPER_PUSH_GUIDES: readonly ExerciseGuide[] = [
         shoulderHalfWidth: shoulderHalf,
         hipHalfWidth: 9.5,
         headOffset: [0, 2],
-        handL: [CENTER_X - shoulderHalf - f.dx + 10, shoulderY - f.dy],
-        handR: [CENTER_X + shoulderHalf + f.dx - 10, shoulderY - f.dy],
+        handL: [2 * CENTER_X - handR[0], handR[1]],
+        handR,
         footL: [102, FLOOR_Y - 2],
         footR: [138, FLOOR_Y - 2],
-        armPoleL: [CENTER_X - 58, shoulderY + 12],
-        armPoleR: [CENTER_X + 58, shoulderY + 12],
+        armBendL: -1,
+        armBendR: 1,
         equipment: (rig) => [
           { kind: "bench", variant: "flatTop", x: 104, y: 54, width: 32, height: 74 },
           {
@@ -410,20 +412,23 @@ export const UPPER_PUSH_GUIDES: readonly ExerciseGuide[] = [
     sample: (t) => {
       const f = sampleTimeline(
         [
-          { at: 0, hx: 44, hy: 54 },
-          { at: 0.48, hx: 10, hy: 94 },
-          { at: 0.6, hx: 10, hy: 94 },
-          { at: 0.9, hx: 44, hy: 54 },
+          { at: 0, armDeg: -10, radius: 35 },
+          { at: 0.48, armDeg: 94, radius: 33 },
+          { at: 0.6, armDeg: 94, radius: 33 },
+          { at: 0.9, armDeg: -10, radius: 35 },
         ],
         t
       );
+      const handR = pointFrom([CENTER_X + 13.5, 62], f.armDeg, f.radius);
       return buildFrontPose({
         pelvis: [CENTER_X, 100],
         torsoAngleDeg: -90,
-        handL: [CENTER_X - f.hx, f.hy],
-        handR: [CENTER_X + f.hx, f.hy],
+        handL: [2 * CENTER_X - handR[0], handR[1]],
+        handR,
         footL: [108, FLOOR_Y - 2],
         footR: [132, FLOOR_Y - 2],
+        armBendL: 1,
+        armBendR: -1,
         equipment: (rig) => [
           {
             kind: "cable",
@@ -557,7 +562,7 @@ export const UPPER_PUSH_GUIDES: readonly ExerciseGuide[] = [
         headTiltDeg: f.headTilt,
         nearHand: [f.handX, f.handY],
         nearFoot: [121, FLOOR_Y - 2],
-        armBend: -1,
+        armBend: 1,
         legBend: -1,
         equipment: (rig) => [
           {
@@ -629,6 +634,8 @@ export const UPPER_PUSH_GUIDES: readonly ExerciseGuide[] = [
         handR: [CENTER_X + f.dx, f.hy],
         footL: [104, FLOOR_Y - 2],
         footR: [136, FLOOR_Y - 2],
+        armBendL: -1,
+        armBendR: 1,
         equipment: (rig) => [
           { kind: "bench", variant: "upright", seatX: CENTER_X, y: 122 },
           {
@@ -685,20 +692,23 @@ export const UPPER_PUSH_GUIDES: readonly ExerciseGuide[] = [
     sample: (t) => {
       const f = sampleTimeline(
         [
-          { at: 0, dx: 20, hy: 96 },
-          { at: 0.48, dx: 50, hy: 61 },
-          { at: 0.6, dx: 50, hy: 61 },
-          { at: 0.9, dx: 20, hy: 96 },
+          { at: 0, armDeg: 78 },
+          { at: 0.48, armDeg: 4 },
+          { at: 0.6, armDeg: 4 },
+          { at: 0.9, armDeg: 78 },
         ],
         t
       );
+      const handR = pointFrom([CENTER_X + 13.5, 62], f.armDeg, 36.5);
       return buildFrontPose({
         pelvis: [CENTER_X, 100],
         torsoAngleDeg: -90,
-        handL: [CENTER_X - f.dx, f.hy],
-        handR: [CENTER_X + f.dx, f.hy],
+        handL: [2 * CENTER_X - handR[0], handR[1]],
+        handR,
         footL: [110, FLOOR_Y - 2],
         footR: [130, FLOOR_Y - 2],
+        armBendL: 1,
+        armBendR: -1,
         equipment: (rig) => [
           {
             kind: "dumbbells",
@@ -826,11 +836,11 @@ export const UPPER_PUSH_GUIDES: readonly ExerciseGuide[] = [
     sample: (t) => {
       const f = sampleTimeline(
         [
-          { at: 0, dx: 12, hy: 72 },
-          { at: 0.24, dx: 27, hy: 60 },
+          { at: 0, dx: 16, hy: 69 },
+          { at: 0.24, dx: 29, hy: 58 },
           { at: 0.52, dx: 12, hy: 42 },
-          { at: 0.78, dx: 27, hy: 60 },
-          { at: 0.94, dx: 12, hy: 72 },
+          { at: 0.78, dx: 29, hy: 58 },
+          { at: 0.94, dx: 16, hy: 69 },
         ],
         t
       );
@@ -842,6 +852,8 @@ export const UPPER_PUSH_GUIDES: readonly ExerciseGuide[] = [
         handR: [CENTER_X + f.dx, f.hy],
         footL: [104, FLOOR_Y - 2],
         footR: [136, FLOOR_Y - 2],
+        armBendL: -1,
+        armBendR: 1,
         equipment: (rig) => [
           { kind: "bench", variant: "upright", seatX: CENTER_X, y: 122 },
           {
