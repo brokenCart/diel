@@ -15,6 +15,13 @@
       "when": 1797597732209,
       "tag": "0001_black_sinister_six",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797605529139,
+      "tag": "0002_gray_pet_avengers",
+      "breakpoints": true
     }
   ]
 }

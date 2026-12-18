@@ -1,9 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { messageOf, sendJson } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
+import { clearDevice } from "@/lib/offline/clear-device";
 import {
   displayVolumeValue,
   formatNumber,
@@ -13,6 +13,7 @@ import {
 } from "@/lib/health/units";
 import type { UserPreferencesDto } from "@/lib/types";
 import { useDay } from "@/components/day/day-provider";
+import { formatTime } from "@/components/day/entries";
 import { Avatar } from "@/components/day/screen-header";
 import { ErrorNote } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,8 @@ import { CaretRight } from "@/components/ui/icons";
 import { FlowItem, PageTransition } from "@/components/ui/motion";
 import { Sheet } from "@/components/ui/sheet";
 import { ThemeControl } from "@/components/ui/theme-control";
+import { Reminders } from "./reminders";
+import { TimezoneRow } from "./timezone-row";
 
 type PreferencesPatch = Partial<Omit<UserPreferencesDto, "userId">>;
 
@@ -101,13 +104,15 @@ function GoalRow({
   );
 }
 
-function timezoneOptions(current: string): string[] {
-  const zones = Intl.supportedValuesOf("timeZone");
-  return [...new Set(["UTC", current, ...zones])].sort();
+/** Clears this browser, then loads the sign-in page fresh so no state is left. */
+async function leaveDevice(userId: string) {
+  await clearDevice(userId);
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  window.location.assign("/login");
 }
 
 function DeleteAccountForm({ onCancel }: { onCancel: () => void }) {
-  const router = useRouter();
+  const { user } = useDay();
   const [confirmation, setConfirmation] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -117,8 +122,7 @@ function DeleteAccountForm({ onCancel }: { onCancel: () => void }) {
     setError(null);
     try {
       await sendJson("/api/account", "DELETE", "Could not delete account");
-      router.push("/login");
-      router.refresh();
+      await leaveDevice(user.id);
     } catch (err) {
       setError(messageOf(err, "Could not delete account"));
       setDeleting(false);
@@ -182,6 +186,48 @@ function ExportRow({ format }: { format: "json" | "csv" }) {
   );
 }
 
+function SyncRow() {
+  const { sync, todayStr } = useDay();
+  const { enabled, status, pending, lastSyncedAt } = sync;
+  const syncing = status === "syncing";
+  const syncedToday =
+    lastSyncedAt !== null &&
+    new Date(lastSyncedAt).toLocaleDateString("en-CA") === todayStr;
+  const detail =
+    pending > 0
+      ? `${pending} waiting to sync`
+      : lastSyncedAt
+        ? `Synced ${
+            syncedToday
+              ? formatTime(lastSyncedAt)
+              : new Date(lastSyncedAt).toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                })
+          }`
+        : "Not synced yet";
+  if (!enabled) return null;
+
+  return (
+    <div className="flex min-h-14 items-center justify-between gap-4 px-4 py-2">
+      <div className="min-w-0">
+        <p className="text-headline">Sync</p>
+        <p aria-live="polite" className="text-foot tabular-nums text-secondary">
+          {detail}
+        </p>
+      </div>
+      <Button
+        variant="quiet"
+        onClick={() => void sync.sync()}
+        disabled={syncing}
+        className="h-9"
+      >
+        {syncing ? "Syncing" : "Sync now"}
+      </Button>
+    </div>
+  );
+}
+
 function Preferences({ prefs }: { prefs: UserPreferencesDto }) {
   const { refresh, notify, notifyError } = useDay();
   const { unitSystem } = prefs;
@@ -215,24 +261,10 @@ function Preferences({ prefs }: { prefs: UserPreferencesDto }) {
             }}
           />
         </ControlRow>
-        <label
-          htmlFor="pref-timezone"
-          className="flex min-h-12 items-center justify-between gap-4 px-4 focus-within:bg-fill"
-        >
-          <span className="text-headline">Timezone</span>
-          <select
-            id="pref-timezone"
-            value={prefs.timezone}
-            onChange={(e) => save({ timezone: e.target.value })}
-            className="h-12 min-w-0 max-w-[60%] cursor-pointer appearance-none truncate bg-transparent text-right text-headline text-secondary outline-none [&>option]:bg-surface [&>option]:text-label"
-          >
-            {timezoneOptions(prefs.timezone).map((zone) => (
-              <option key={zone} value={zone}>
-                {zone.replaceAll("_", " ")}
-              </option>
-            ))}
-          </select>
-        </label>
+        <TimezoneRow
+          value={prefs.timezone}
+          onChange={(timezone) => void save({ timezone })}
+        />
       </Group>
 
       <Group title="Daily goals" headingLevel="h2" className="bg-surface">
@@ -337,21 +369,33 @@ function Preferences({ prefs }: { prefs: UserPreferencesDto }) {
 }
 
 export function SettingsScreen() {
-  const { user, data, error, refresh, notifyError } = useDay();
-  const router = useRouter();
+  const { user, data, error, refresh, notifyError, sync } = useDay();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  // Entries that signing out would lose. Kept while the sheet closes.
+  const [unsynced, setUnsynced] = useState({ open: false, count: 0 });
+
+  async function signOut() {
+    setSigningOut(true);
+    try {
+      const { error: authError } = await authClient.signOut();
+      if (authError) throw new Error(authError.message);
+      await leaveDevice(user.id);
+    } catch {
+      notifyError("Could not sign out. Check your connection.");
+      setSigningOut(false);
+    }
+  }
 
   async function handleSignOut() {
     setSigningOut(true);
-    try {
-      await authClient.signOut();
-      router.push("/login");
-      router.refresh();
-    } catch {
-      notifyError("Could not sign out");
+    const count = await sync.flush().catch(() => 0);
+    if (count > 0) {
+      setUnsynced({ open: true, count });
       setSigningOut(false);
+      return;
     }
+    await signOut();
   }
 
   return (
@@ -381,6 +425,7 @@ export function SettingsScreen() {
         {data ? (
           <FlowItem index={2} className="space-y-7">
             <Preferences prefs={data.preferences} />
+            <Reminders prefs={data.preferences} />
           </FlowItem>
         ) : error ? null : (
           <div aria-busy="true" aria-label="Loading settings" className="space-y-7">
@@ -391,6 +436,7 @@ export function SettingsScreen() {
 
         <FlowItem index={3}>
           <Group title="Your data" headingLevel="h2" className="bg-surface">
+            <SyncRow />
             <ExportRow format="csv" />
             <ExportRow format="json" />
           </Group>
@@ -415,6 +461,40 @@ export function SettingsScreen() {
             </button>
           </Group>
         </FlowItem>
+
+        <Sheet
+          open={unsynced.open}
+          onClose={() => setUnsynced((prev) => ({ ...prev, open: false }))}
+          title="Sign out"
+        >
+          <div className="space-y-5 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-1">
+            <p className="text-sub text-secondary">
+              {unsynced.count} {unsynced.count === 1 ? "entry has" : "entries have"} not
+              synced. Signing out deletes {unsynced.count === 1 ? "it" : "them"} from this
+              device.
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <Button
+                variant="quiet"
+                size="lg"
+                onClick={() => setUnsynced((prev) => ({ ...prev, open: false }))}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                size="lg"
+                disabled={signingOut}
+                onClick={() => {
+                  setUnsynced((prev) => ({ ...prev, open: false }));
+                  void signOut();
+                }}
+              >
+                Sign out
+              </Button>
+            </div>
+          </div>
+        </Sheet>
 
         <Sheet
           open={confirmingDelete}

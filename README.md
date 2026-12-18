@@ -47,6 +47,18 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) and create your account.
 
+### 5. Reminders (optional)
+Reminders use Web Push. Generate keys and add them to `.env` with a contact address:
+
+```bash
+npx web-push generate-vapid-keys
+```
+
+Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` (a `mailto:` or `https:` URL). The server checks for due reminders every minute. On serverless hosts, set `REMINDER_SCHEDULER="off"` and `CRON_SECRET`, then call `GET /api/cron/reminders` with `Authorization: Bearer <CRON_SECRET>` at least every 10 minutes.
+
+### Offline use
+Entries are saved on the device first and synced in the background. Opening pages offline and receiving reminders need the service worker, which only runs in a production build (`npm run build && npm run start`) over HTTPS or on `localhost`. On iPhone and iPad, notifications also require adding Diel to the Home Screen.
+
 ---
 
 ## Available Scripts

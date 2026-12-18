@@ -1,5 +1,6 @@
 "use client";
 
+import { liveQuery } from "dexie";
 import {
   createContext,
   useCallback,
@@ -11,6 +12,10 @@ import {
   type ReactNode,
 } from "react";
 import { messageOf, sendJson } from "@/lib/api-client";
+import { DielDatabase } from "@/lib/offline/db";
+import { readDay, type DayData } from "@/lib/offline/day";
+import { removeEntry, saveEntry } from "@/lib/offline/entries";
+import type { SyncFailure } from "@/lib/offline/sync";
 import { getTodayDateStr } from "@/lib/health/dates";
 import type { UnitSystem } from "@/lib/health/units";
 import type {
@@ -19,6 +24,7 @@ import type {
   WorkoutTemplateDto,
 } from "@/lib/types";
 import type { Domain } from "@/components/ui/icons";
+import { useSync, type SyncState } from "./use-sync";
 
 export interface CreateLogResponse {
   log: { id: string };
@@ -33,6 +39,7 @@ interface Notice {
 }
 
 export interface ShellUser {
+  id: string;
   name: string;
   email: string;
 }
@@ -51,9 +58,10 @@ interface DayContextValue {
   /** Why the day could not load. Failed actions go to `notifyError`. */
   error: string | null;
   refresh: () => Promise<void>;
+  sync: SyncState;
   /** Timestamp for a new entry: now for today, the same clock time otherwise. */
   logTimestamp: () => string;
-  /** Creates an entry, refreshes the day, and offers Undo. */
+  /** Saves an entry on this device, queues it for the server, and offers Undo. */
   createLog: (
     domain: Domain,
     body: unknown,
@@ -81,7 +89,17 @@ function localToday(): string {
   );
 }
 
-async function fetchDay(dateStr: string) {
+/** One stable empty list, so context consumers do not re-render. */
+const NONE: never[] = [];
+
+const LOAD_ERRORS: Record<SyncFailure, string> = {
+  offline: "Could not load your data. Check your connection.",
+  "signed-out": "You are signed out. Sign in to load your data.",
+  server: "Could not load your data",
+};
+
+/** Loads a day from the server, for browsers that block IndexedDB. */
+async function fetchDay(dateStr: string): Promise<DayData> {
   const tzOffset = new Date().getTimezoneOffset();
   const [dayRes, favoritesRes, templatesRes] = await Promise.all([
     fetch(
@@ -113,36 +131,93 @@ export function DayProvider({
   children: ReactNode;
 }) {
   const [dateStr, setDateStr] = useState(localToday);
-  const [data, setData] = useState<DashboardResponseDto | null>(null);
-  const [favorites, setFavorites] = useState<FavoriteMealDto[]>([]);
-  const [templates, setTemplates] = useState<WorkoutTemplateDto[]>([]);
+  const [db] = useState(() => new DielDatabase(user.id));
+  // IndexedDB can be blocked, for example in private windows. Then every read
+  // and write goes straight to the server.
+  const [remote, setRemote] = useState(false);
+  const [day, setDay] = useState<DayData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   // Only the newest request may write state, so quick taps cannot show an old day.
   const requestRef = useRef(0);
 
-  const load = useCallback(async (target: string) => {
-    const request = ++requestRef.current;
-    try {
-      const next = await fetchDay(target);
-      if (request !== requestRef.current) return;
-      setData(next.data);
-      setFavorites(next.favorites);
-      setTemplates(next.templates);
-      setError(null);
-    } catch (err) {
-      if (request !== requestRef.current) return;
-      setError(messageOf(err, "Could not load this day"));
-    }
+  const notify = useCallback((text: string, undo?: () => Promise<void>) => {
+    setNotice((prev) => ({
+      id: (prev?.id ?? 0) + 1,
+      text,
+      tone: "success",
+      undo,
+    }));
   }, []);
+
+  const notifyError = useCallback((text: string) => {
+    setNotice((prev) => ({ id: (prev?.id ?? 0) + 1, text, tone: "error" }));
+  }, []);
+
+  const handleRejected = useCallback(
+    (reason: string) => notifyError(`Entry not saved. ${reason}`),
+    [notifyError]
+  );
+  const sync = useSync(db, handleRejected, !remote);
+
+  const showDay = useCallback((next: DayData) => {
+    setDay(next);
+    setError(null);
+  }, []);
+
+  useEffect(() => {
+    if (remote) return;
+    // `liveQuery` ignores a database that cannot open, so check that here.
+    db.open().catch(() => setRemote(true));
+    // Runs again whenever the day's entries change, in this tab or another one.
+    const subscription = liveQuery(() =>
+      readDay(db, dateStr, new Date().getTimezoneOffset())
+    ).subscribe({
+      next: (next) => {
+        if (next) showDay(next);
+      },
+      error: () => setRemote(true),
+    });
+    return () => subscription.unsubscribe();
+  }, [db, dateStr, remote, showDay]);
+
+  const load = useCallback(
+    async (target: string) => {
+      const request = ++requestRef.current;
+      try {
+        const next = await fetchDay(target);
+        if (request === requestRef.current) showDay(next);
+      } catch (err) {
+        if (request !== requestRef.current) return;
+        setError(messageOf(err, "Could not load this day"));
+      }
+    },
+    [showDay]
+  );
 
   useEffect(() => {
     // State is only written after the fetch resolves.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load(dateStr);
-  }, [dateStr, load]);
+    if (remote) void load(dateStr);
+  }, [remote, dateStr, load]);
 
-  const refresh = useCallback(() => load(dateStr), [dateStr, load]);
+  // With nothing saved on this device yet, a failed first sync leaves no day to show.
+  const { status } = sync;
+  if (
+    !remote &&
+    !day &&
+    status !== "syncing" &&
+    status !== "synced" &&
+    error !== LOAD_ERRORS[status]
+  ) {
+    setError(LOAD_ERRORS[status]);
+  }
+
+  const { sync: syncNow } = sync;
+  const refresh = useCallback(async () => {
+    if (remote) await load(dateStr);
+    else await syncNow();
+  }, [remote, dateStr, load, syncNow]);
 
   const logTimestamp = useCallback(() => {
     const now = new Date();
@@ -158,25 +233,17 @@ export function DayProvider({
     ).toISOString();
   }, [dateStr]);
 
-  const notify = useCallback((text: string, undo?: () => Promise<void>) => {
-    setNotice((prev) => ({
-      id: (prev?.id ?? 0) + 1,
-      text,
-      tone: "success",
-      undo,
-    }));
-  }, []);
-
-  const notifyError = useCallback((text: string) => {
-    setNotice((prev) => ({ id: (prev?.id ?? 0) + 1, text, tone: "error" }));
-  }, []);
-
   const deleteLog = useCallback(
     async (domain: Domain, id: string) => {
-      await sendJson(`/api/${domain}/${id}`, "DELETE", "Could not delete entry");
-      await refresh();
+      if (remote) {
+        await sendJson(`/api/${domain}/${id}`, "DELETE", "Could not delete entry");
+        await load(dateStr);
+        return;
+      }
+      await removeEntry(db, domain, id);
+      void syncNow();
     },
-    [refresh]
+    [remote, db, dateStr, load, syncNow]
   );
 
   const createLog = useCallback(
@@ -185,20 +252,30 @@ export function DayProvider({
       body: unknown,
       noticeArg: string | ((res: CreateLogResponse) => string)
     ) => {
-      const res = await sendJson<CreateLogResponse>(
-        `/api/${domain}`,
-        "POST",
-        "Could not save entry",
-        body
-      );
-      await refresh();
+      let res: CreateLogResponse;
+      if (remote) {
+        res = await sendJson<CreateLogResponse>(
+          `/api/${domain}`,
+          "POST",
+          "Could not save entry",
+          body
+        );
+        await load(dateStr);
+      } else {
+        res = await saveEntry(db, domain, body);
+        void syncNow();
+      }
       const text = typeof noticeArg === "function" ? noticeArg(res) : noticeArg;
       notify(text, () => deleteLog(domain, res.log.id));
     },
-    [deleteLog, notify, refresh]
+    [remote, db, dateStr, load, syncNow, deleteLog, notify]
   );
 
   const dismissNotice = useCallback(() => setNotice(null), []);
+
+  const data = day?.data ?? null;
+  const favorites = day?.favorites ?? NONE;
+  const templates = day?.templates ?? NONE;
 
   const value = useMemo<DayContextValue>(
     () => ({
@@ -213,6 +290,7 @@ export function DayProvider({
       switching: data !== null && data.date !== dateStr && error === null,
       error,
       refresh,
+      sync,
       logTimestamp,
       createLog,
       deleteLog,
@@ -229,6 +307,7 @@ export function DayProvider({
       templates,
       error,
       refresh,
+      sync,
       logTimestamp,
       createLog,
       deleteLog,

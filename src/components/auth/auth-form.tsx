@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type CSSProperties, type ComponentProps, type FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
 import type { EnabledOAuthProviders } from "@/lib/auth";
+import { reportInvalid } from "@/lib/form-validation";
 import { cn } from "@/lib/utils";
 import { ErrorNote } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -61,9 +62,11 @@ export function AuthForm({
   const providers = (["google", "github"] as const).filter((p) => oauthProviders[p]);
   const submitLabel = isRegister ? "Create account" : "Sign in";
 
-  async function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setError(null);
+    const invalid = reportInvalid(e.currentTarget);
+    setError(invalid);
+    if (invalid) return;
     setPending("email");
     try {
       const { error: authError } = isRegister
@@ -123,6 +126,7 @@ export function AuthForm({
           </div>
 
           <form
+            noValidate
             onSubmit={handleSubmit}
             className="flow-item mt-8 space-y-4"
             style={{ "--flow-index": 1 } as CSSProperties}

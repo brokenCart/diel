@@ -2,7 +2,7 @@
 
 import type { ComponentProps, KeyboardEvent, ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import type { Icon } from "./icons";
+import { CaretUpDown, MagnifyingGlass, X, type Icon } from "./icons";
 
 /** Inset grouped list, the container for form rows and entries. */
 export function Group({
@@ -49,7 +49,7 @@ export function FieldRow({
   return (
     <label
       htmlFor={id}
-      className="flex min-h-12 cursor-text items-center gap-3 px-4 transition-colors duration-150 focus-within:bg-fill"
+      className="flex min-h-12 cursor-text items-center gap-3 px-4 transition-colors duration-150 focus-within:bg-fill has-aria-invalid:bg-destructive/10"
     >
       <span className="shrink-0 text-headline">{label}</span>
       <input
@@ -61,6 +61,96 @@ export function FieldRow({
         {...props}
       />
       {unit ? <span className="shrink-0 text-sub text-secondary">{unit}</span> : null}
+    </label>
+  );
+}
+
+/** Row that shows the current choice and opens a menu or sheet to change it. */
+export function ValueRow({
+  label,
+  value,
+  className,
+  ...props
+}: Omit<ComponentProps<"button">, "value"> & { label: string; value: string }) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        "group flex min-h-12 w-full items-center gap-4 px-4 text-left text-headline transition-colors duration-150 hover:bg-fill/60 focus-visible:-outline-offset-2 active:bg-fill aria-expanded:bg-fill",
+        className
+      )}
+      {...props}
+    >
+      <span className="shrink-0">{label}</span>
+      <span className="ml-auto min-w-0 truncate text-secondary">{value}</span>
+      <CaretUpDown
+        weight="bold"
+        aria-hidden="true"
+        className="-ml-2 size-4 shrink-0 text-secondary transition-colors duration-150 group-hover:text-label"
+      />
+    </button>
+  );
+}
+
+/** Pill on a form row that opens a date or time picker under the row. */
+export function PickerPill({
+  open,
+  className,
+  ...props
+}: ComponentProps<"button"> & { open: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      className={cn(
+        "h-9 shrink-0 whitespace-nowrap rounded-xl px-3 text-sub font-medium tabular-nums transition duration-150 ease-ios active:scale-95 max-[359px]:px-2",
+        open ? "bg-label text-inverse" : "bg-fill hover:bg-fill/80",
+        className
+      )}
+      {...props}
+    />
+  );
+}
+
+export function SearchField({
+  value,
+  onValueChange,
+  className,
+  ...props
+}: Omit<ComponentProps<"input">, "value" | "onChange"> & {
+  value: string;
+  onValueChange: (next: string) => void;
+}) {
+  return (
+    <label
+      className={cn(
+        "flex h-11 min-w-0 cursor-text items-center gap-2 rounded-2xl px-3 transition-shadow duration-150 focus-within:ring-2 focus-within:ring-sky-500/40",
+        className
+      )}
+    >
+      <MagnifyingGlass
+        weight="bold"
+        className="size-4 shrink-0 text-secondary"
+        aria-hidden="true"
+      />
+      <input
+        type="search"
+        autoComplete="off"
+        value={value}
+        onChange={(e) => onValueChange(e.target.value)}
+        className="h-full w-full min-w-0 bg-transparent text-headline outline-none placeholder:text-secondary"
+        {...props}
+      />
+      {value ? (
+        <button
+          type="button"
+          aria-label="Clear search"
+          onClick={() => onValueChange("")}
+          className="flex size-7 shrink-0 animate-pill-in items-center justify-center rounded-full bg-fill text-secondary transition duration-150 ease-ios hover:text-label active:scale-90"
+        >
+          <X weight="bold" className="size-3.5" aria-hidden="true" />
+        </button>
+      ) : null}
     </label>
   );
 }

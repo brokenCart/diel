@@ -2,6 +2,7 @@
 
 import type { Icon } from "@phosphor-icons/react";
 import { ArrowCounterClockwise } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
+import { ArrowsClockwise } from "@phosphor-icons/react/dist/csr/ArrowsClockwise";
 import { Avocado } from "@phosphor-icons/react/dist/csr/Avocado";
 import { Barbell } from "@phosphor-icons/react/dist/csr/Barbell";
 import { Barcode } from "@phosphor-icons/react/dist/csr/Barcode";
@@ -10,9 +11,11 @@ import { CalendarBlank } from "@phosphor-icons/react/dist/csr/CalendarBlank";
 import { CaretDown } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { CaretLeft } from "@phosphor-icons/react/dist/csr/CaretLeft";
 import { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
+import { CaretUpDown } from "@phosphor-icons/react/dist/csr/CaretUpDown";
 import { ChartLineUp } from "@phosphor-icons/react/dist/csr/ChartLineUp";
 import { Check } from "@phosphor-icons/react/dist/csr/Check";
 import { CheckCircle } from "@phosphor-icons/react/dist/csr/CheckCircle";
+import { CloudSlash } from "@phosphor-icons/react/dist/csr/CloudSlash";
 import { Coffee } from "@phosphor-icons/react/dist/csr/Coffee";
 import { Cookie } from "@phosphor-icons/react/dist/csr/Cookie";
 import { Drop } from "@phosphor-icons/react/dist/csr/Drop";
@@ -53,6 +56,7 @@ import { cn } from "@/lib/utils";
 
 export {
   ArrowCounterClockwise,
+  ArrowsClockwise,
   Avocado,
   Barbell,
   Barcode,
@@ -60,9 +64,11 @@ export {
   CaretDown,
   CaretLeft,
   CaretRight,
+  CaretUpDown,
   ChartLineUp,
   Check,
   CheckCircle,
+  CloudSlash,
   Eye,
   EyeSlash,
   Fire,

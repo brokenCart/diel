@@ -100,9 +100,15 @@ export const exerciseLogs = pgTable(
     externalId: text("external_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    /** When the entry was last edited, by the editing device's clock. Decides sync conflicts. */
+    editedAt: timestamp("edited_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (table) => [
+    index("exercise_logs_user_updated_idx").on(table.userId, table.updatedAt),
     index("exercise_logs_user_started_idx").on(table.userId, table.startedAt),
     uniqueIndex("exercise_logs_external_unique_idx")
       .on(table.userId, table.source, table.externalId)

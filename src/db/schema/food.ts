@@ -40,9 +40,17 @@ export const foodLogs = pgTable(
     externalId: text("external_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    /** When the entry was last edited, by the editing device's clock. Decides sync conflicts. */
+    editedAt: timestamp("edited_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
-  (table) => [index("food_logs_user_logged_idx").on(table.userId, table.loggedAt)]
+  (table) => [
+    index("food_logs_user_logged_idx").on(table.userId, table.loggedAt),
+    index("food_logs_user_updated_idx").on(table.userId, table.updatedAt),
+  ]
 );
 
 export const favoriteMeals = pgTable(

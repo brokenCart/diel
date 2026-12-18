@@ -24,9 +24,10 @@ export const metadata: Metadata = {
   title: "Diel - Daily Health Tracker",
   description:
     "Track water intake, nutrition, exercise, and sleep in one clean daily dashboard.",
+  appleWebApp: { capable: true, title: "Diel", statusBarStyle: "default" },
   icons: {
     icon: "/icons/icon-192.svg",
-    apple: "/icons/icon-192.svg",
+    apple: "/icons/apple-touch-icon.png",
   },
 };
 

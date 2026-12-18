@@ -45,7 +45,8 @@ function DeltaBadge({ delta }: { delta: number | null }) {
 }
 
 export function TrendsScreen() {
-  const { user, dateStr, todayStr, unitSystem } = useDay();
+  const { user, dateStr, todayStr, unitSystem, sync } = useDay();
+  const { flush } = sync;
   const [range, setRange] = useState<AnalyticsRange>("30d");
   const [data, setData] = useState<AnalyticsResponseDto | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -64,12 +65,16 @@ export function TrendsScreen() {
     const tzOffset = new Date().getTimezoneOffset();
     void (async () => {
       try {
+        // Trends are computed on the server, so entries waiting here go first.
+        await flush().catch(() => undefined);
         const res = await fetch(
           `/api/analytics?range=${range}&date=${encodeURIComponent(
             anchorDate
           )}&tzOffset=${tzOffset}`,
           { cache: "no-store" }
-        );
+        ).catch(() => {
+          throw new Error("Could not load trends. Check your connection.");
+        });
         const body = (await res.json().catch(() => ({}))) as Partial<
           AnalyticsResponseDto & { error?: string }
         >;
@@ -91,7 +96,7 @@ export function TrendsScreen() {
     return () => {
       active = false;
     };
-  }, [range, anchorDate, reloadKey]);
+  }, [range, anchorDate, reloadKey, flush]);
 
   const subtitle = data
     ? `${formatReadableDate(data.startDate)} to ${formatReadableDate(data.endDate)}`

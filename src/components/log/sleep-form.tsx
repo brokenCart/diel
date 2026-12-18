@@ -14,7 +14,7 @@ import { withSmallUnits } from "@/components/ui/figure";
 import { Chip, FieldRow, Group, Segmented } from "@/components/ui/form";
 import { CaretDown, Star } from "@/components/ui/icons";
 import { Collapsible } from "@/components/ui/motion";
-import { DateTimeRow } from "./date-time-row";
+import { DateTimeRow, type DateTimePart } from "./date-time-row";
 import { SheetForm } from "./sheet-form";
 
 type SessionKind = "night" | "nap";
@@ -25,11 +25,9 @@ const SESSION_OPTIONS = [
 ] as const;
 
 const TIME_FIELDS = [
-  { key: "bedtime", id: "sleep-bedtime", label: "Bedtime" },
-  { key: "wakeTime", id: "sleep-wake", label: "Wake time" },
+  { key: "bedtime", label: "Bedtime" },
+  { key: "wakeTime", label: "Wake time" },
 ] as const;
-
-type TimeKey = (typeof TIME_FIELDS)[number]["key"];
 
 const DETAIL_FIELDS = [
   { key: "deepMinutes", label: "Deep", unit: "min", max: 1440 },
@@ -54,7 +52,7 @@ export function SleepForm({ onDone }: { onDone: () => void }) {
   const { createLog, dateStr, todayStr } = useDay();
   const [kind, setKind] = useState<SessionKind>("night");
   const [times, setTimes] = useState(() => defaultTimes("night", dateStr));
-  const [openCalendar, setOpenCalendar] = useState<TimeKey | null>(null);
+  const [openPicker, setOpenPicker] = useState<`${string}-${DateTimePart}` | null>(null);
   const [quality, setQuality] = useState(4);
   const [tags, setTags] = useState<string[]>([]);
   const [showDetails, setShowDetails] = useState(false);
@@ -114,15 +112,22 @@ export function SleepForm({ onDone }: { onDone: () => void }) {
         )}
       </div>
       <Group>
-        {TIME_FIELDS.map(({ key, id, label }) => (
+        {TIME_FIELDS.map(({ key, label }) => (
           <DateTimeRow
             key={key}
-            id={id}
             label={label}
             value={times[key]}
             todayStr={todayStr}
-            open={openCalendar === key}
-            onToggle={() => setOpenCalendar((prev) => (prev === key ? null : key))}
+            open={
+              openPicker === `${key}-date`
+                ? "date"
+                : openPicker === `${key}-time`
+                  ? "time"
+                  : null
+            }
+            onToggle={(part) =>
+              setOpenPicker((prev) => (prev === `${key}-${part}` ? null : `${key}-${part}`))
+            }
             onChange={(next) => setTimes((prev) => ({ ...prev, [key]: next }))}
           />
         ))}

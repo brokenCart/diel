@@ -8,6 +8,7 @@ import type { Domain } from "@/components/ui/icons";
 import { FlowItem, PageTransition, Reveal } from "@/components/ui/motion";
 import { useDay } from "./day-provider";
 import { ScreenHeader } from "./screen-header";
+import { SyncBanner } from "./sync-banner";
 import { WeekStrip } from "./week-strip";
 
 /** Shared frame for every day-based screen: title, week, errors, loading. */
@@ -43,6 +44,7 @@ export function Screen({
     <PageTransition>
       <div className="space-y-5">
         <ScreenHeader title={title} />
+        {data ? <SyncBanner /> : null}
         {error ? <ErrorNote onRetry={refresh}>{error}</ErrorNote> : null}
         {content ? (
           hadSkeleton ? <Reveal>{content}</Reveal> : content
