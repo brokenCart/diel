@@ -17,22 +17,14 @@ function createDatabase(): DatabaseInstance {
     );
   }
 
-  const pool =
-    globalThis.__dielPool ??
-    new Pool({
-      connectionString,
-      max: 10,
-    });
-
-  if (process.env.NODE_ENV !== "production") {
-    globalThis.__dielPool = pool;
-  }
-
-  const instance = drizzle(pool, { schema });
-  if (process.env.NODE_ENV !== "production") {
-    globalThis.__dielDb = instance;
-  }
-  return instance;
+  // One pool per process, in every environment. Without this each access to `db`
+  // would open a new pool and exhaust the server's connections.
+  globalThis.__dielPool ??= new Pool({
+    connectionString,
+    max: 10,
+  });
+  globalThis.__dielDb = drizzle(globalThis.__dielPool, { schema });
+  return globalThis.__dielDb;
 }
 
 export function getDb(): DatabaseInstance {
