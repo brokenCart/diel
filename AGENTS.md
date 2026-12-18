@@ -23,17 +23,22 @@ For the full 5-phase architecture (Phase 2 Nutrition Search & Analytics, Phase 3
 - **Database & ORM**: PostgreSQL + Drizzle ORM (`drizzle-orm`, `pg`, `drizzle-kit`)
 - **Authentication**: Better Auth (`better-auth`) backed by PostgreSQL
 - **Validation**: Zod
+- **Offline & Push**: Dexie (IndexedDB), Serwist service worker, `web-push`
 - **Testing**: Vitest
 
 ### Directory Map
 - `docs/DESIGN.md`: System architecture, DB conventions, domain math, and 5-phase roadmap.
-- `src/db/schema/`: Modular Drizzle schema (`auth.ts`, `preferences.ts`, `water.ts`, `food.ts`, `exercise.ts`, `sleep.ts`, `future.ts`, `index.ts`).
+- `src/db/schema/`: Modular Drizzle schema (`auth.ts`, `preferences.ts`, `water.ts`, `food.ts`, `exercise.ts`, `sleep.ts`, `reminders.ts`, `future.ts`, `index.ts`).
 - `src/db/index.ts`: Lazy-safe PostgreSQL connection & `isDatabaseConfigured()`.
 - `src/lib/auth.ts`, `src/lib/auth-client.ts`, `src/lib/session.ts`: Better Auth server/client setup and session helpers.
 - `src/lib/health/`: Pure domain logic (`units.ts`, `hydration.ts`, `sleep.ts`, `streaks.ts`, `dates.ts`, `export.ts`) + `__tests__/`.
 - `src/lib/validators/`: Zod schemas shared by API routes and client forms.
+- `src/lib/offline/`: IndexedDB copy, change queue, sync client, and service worker helpers. Runs in the browser and the service worker, so no React or `window` in `db.ts`, `entries.ts`, or `sync.ts`.
+- `src/lib/sync-service.ts`: Delta pull and last-write-wins push behind `/api/sync`.
+- `src/lib/reminder-service.ts`, `src/lib/push.ts`, `src/instrumentation.ts`: Reminder schedules, Web Push delivery, and the once-a-minute check.
+- `src/app/sw.ts`: Service worker source, served at `/serwist/sw.js`.
 - `src/lib/dashboard-service.ts`: Unified daily aggregation, streak calculation, and timeline builder.
-- `src/app/api/`: Authenticated REST API routes (`/api/water*`, `/api/food*`, `/api/exercise*`, `/api/sleep*`, `/api/dashboard`, `/api/preferences`, `/api/export`, `/api/account`, `/api/health`, `/api/auth/[...all]`).
+- `src/app/api/`: Authenticated REST API routes (`/api/water*`, `/api/food*`, `/api/exercise*`, `/api/sleep*`, `/api/dashboard`, `/api/preferences`, `/api/sync`, `/api/reminders`, `/api/push`, `/api/cron/reminders`, `/api/export`, `/api/account`, `/api/health`, `/api/auth/[...all]`).
 - `src/app/(auth)/`: Public `/login` and `/register` pages.
 - `src/app/(app)/`: Authenticated app shell and pages (`/`, `/water`, `/food`, `/exercise`, `/sleep`, `/trends`, `/settings`).
 - `src/components/`: UI primitives (`ui/`, including `ui/motion.tsx` for transitions and disclosures), layout (`layout/`), theme provider (`providers/`), and domain client views.
@@ -51,9 +56,12 @@ For the full 5-phase architecture (Phase 2 Nutrition Search & Analytics, Phase 3
    - Never hard-delete domain logs (`water_logs`, `water_presets`, `food_logs`, `favorite_meals`, `exercise_logs`, `workout_sets`, `sleep_logs`). Always set `deletedAt = new Date()` and `updatedAt = new Date()`, and always filter queries with `isNull(table.deletedAt)`.
    - Preserve `source` and `externalId` columns for idempotent wearable imports.
 3. **Authentication & Tenant Isolation**:
-   - Every `/api/*` route (except `/api/health` and `/api/auth/[...all]`) MUST call `requireApiSession()` from `src/lib/session.ts`.
+   - Every `/api/*` route (except `/api/health`, `/api/auth/[...all]`, and `/api/cron/reminders`, which checks `CRON_SECRET`) MUST call `requireApiSession()` from `src/lib/session.ts`.
    - Every database query, update, and soft-delete MUST filter by `eq(table.userId, session.user.id)`.
    - Authenticated pages under `src/app/(app)/` rely on `requirePageSession()` in `src/app/(app)/layout.tsx`.
+   - Entry writes in the UI go through `createLog` / `deleteLog` from `useDay()`, which save on the device and queue the change. Do not call `/api/water`, `/api/food`, `/api/exercise`, or `/api/sleep` directly.
+   - `updatedAt` is server time and drives delta pulls. `editedAt` decides conflicts. Every write to a synced table must set `updatedAt`, and changes to child rows (sets, template exercises) must also update the parent's `updatedAt`.
+   - Compute stored columns in `src/lib/health/log-values.ts` and day totals in `src/lib/health/dashboard.ts`, so the server and the offline copy agree.
 4. **Build-Safe Lazy Database & Auth Initialization**:
    - `src/db/index.ts` and `src/lib/auth.ts` MUST NOT throw at module evaluation time when `DATABASE_URL` or `BETTER_AUTH_SECRET` is unset (so `next build` succeeds in CI/environments without a live DB).
    - Mark dynamic API routes and authenticated layouts/pages with `export const dynamic = "force-dynamic"`.
@@ -68,6 +76,8 @@ For the full 5-phase architecture (Phase 2 Nutrition Search & Analytics, Phase 3
    - CSV Export: always use `toCsv` / `sanitizeCsvCell` from `src/lib/health/export.ts` to prevent CSV formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`).
 8. **UI Design Language**:
    - Keep the Apple Health / Oura aesthetic: crisp cards, `ProgressRing` visualizations, light/dark parity, and consistent domain color accents (`sky-500` Water, `emerald-500` Food, `orange-500` Exercise, `indigo-500` Sleep).
+   - Never show native browser pickers, menus, or validation bubbles. Use `SelectRow` (`ui/select.tsx`) for a few options, a `ValueRow` that opens a search sheet for long lists (see `settings/timezone-row.tsx`), `TimeWheel` (`ui/time-wheel.tsx`) for times, and `Calendar` for dates.
+   - Forms set `noValidate` and show the message from `reportInvalid` (`src/lib/form-validation.ts`). `SheetForm` already does this.
 9. **UI Copy & Tone (No AI Slop)**:
    - Write plain, direct, concise UI copy. Never use generic AI filler, marketing hype, or motivational fluff.
    - Never use em dashes (`—`) in UI copy, headings, empty states, placeholders, docs, or AI Coach output. Use plain punctuation (periods, commas, colons, parentheses, or hyphens `-`).

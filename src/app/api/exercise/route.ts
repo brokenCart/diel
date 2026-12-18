@@ -7,6 +7,7 @@ import {
   parseJsonBody,
   validationErrorResponse,
 } from "@/lib/api-utils";
+import { selectWorkingSets } from "@/lib/exercise-service";
 import { detectPersonalRecords } from "@/lib/health/workouts";
 import { requireApiSession } from "@/lib/session";
 import { createExerciseLogSchema } from "@/lib/validators/exercise";
@@ -108,23 +109,7 @@ export async function POST(request: Request) {
   let prCount = 0;
 
   if (sets && sets.length > 0) {
-    const historicalSets = await db
-      .select({
-        exerciseName: workoutSets.exerciseName,
-        reps: workoutSets.reps,
-        weightKg: workoutSets.weightKg,
-        isWarmup: workoutSets.isWarmup,
-      })
-      .from(workoutSets)
-      .innerJoin(exerciseLogs, eq(workoutSets.exerciseLogId, exerciseLogs.id))
-      .where(
-        and(
-          eq(workoutSets.userId, session.user.id),
-          isNull(workoutSets.deletedAt),
-          isNull(exerciseLogs.deletedAt),
-          eq(workoutSets.isWarmup, false)
-        )
-      );
+    const historicalSets = await selectWorkingSets(session.user.id);
 
     const detected = detectPersonalRecords(sets, historicalSets);
     prFlags = detected.flags;

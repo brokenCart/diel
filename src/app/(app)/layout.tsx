@@ -14,6 +14,7 @@ export default async function AuthenticatedLayout({
   return (
     <AppShell
       user={{
+        id: session.user.id,
         name: session.user.name,
         email: session.user.email,
       }}

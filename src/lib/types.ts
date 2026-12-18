@@ -14,6 +14,7 @@ import type {
   NutritionSource,
 } from "@/lib/health/nutrition";
 import type { PersonalRecordSummary } from "@/lib/health/workouts";
+import type { ReminderSlot } from "@/lib/health/reminders";
 import type { UnitSystem } from "@/lib/health/units";
 
 export type {
@@ -178,6 +179,22 @@ export interface SleepLogDto {
   awakeMinutes: number | null;
   tags: string[];
   notes: string | null;
+}
+
+export interface ReminderDto {
+  slot: ReminderSlot;
+  enabled: boolean;
+  /** Local `HH:MM`. Null for repeating reminders. */
+  timeOfDay: string | null;
+  intervalMinutes: number | null;
+  quietHoursStart: string | null;
+  quietHoursEnd: string | null;
+}
+
+export interface RemindersResponseDto {
+  /** Null when the server has no Web Push keys. */
+  publicKey: string | null;
+  reminders: ReminderDto[];
 }
 
 export interface WeekDayDto {

@@ -7,6 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { messageOf } from "@/lib/api-client";
 import { isLikelyBarcode, normalizeBarcode } from "@/lib/health/nutrition";
 import { formatNumber } from "@/lib/health/units";
 import type {
@@ -156,7 +157,12 @@ export function NutritionSearch({
         setSearched(true);
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
-        setError(err instanceof Error ? err.message : "Could not search foods");
+        // `fetch` rejects with a TypeError when there is no connection.
+        setError(
+          err instanceof TypeError
+            ? "Could not search foods. Check your connection."
+            : messageOf(err, "Could not search foods")
+        );
       } finally {
         if (abortRef.current === controller) {
           setLoading(false);

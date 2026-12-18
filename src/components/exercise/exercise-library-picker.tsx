@@ -8,10 +8,18 @@ import { EXERCISE_CATEGORIES } from "@/lib/validators/exercise";
 import { capitalize } from "@/components/day/entries";
 import { ErrorNote } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Chip } from "@/components/ui/form";
-import { MagnifyingGlass, Minus, Plus, X } from "@/components/ui/icons";
+import { Chip, SearchField } from "@/components/ui/form";
+import { Minus, Plus } from "@/components/ui/icons";
 import { Collapsible, ViewSwap } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
+
+async function fetchLibrary(): Promise<Response> {
+  try {
+    return await fetch("/api/exercise/library", { cache: "no-store" });
+  } catch {
+    throw new Error("Could not load exercises. Check your connection.");
+  }
+}
 
 let cachedExercises: ExerciseLibraryItemDto[] | null = null;
 
@@ -47,7 +55,7 @@ export function ExerciseLibraryPicker({
     let active = true;
     void (async () => {
       try {
-        const res = await fetch("/api/exercise/library", { cache: "no-store" });
+        const res = await fetchLibrary();
         const body = (await res.json().catch(() => ({}))) as {
           exercises?: ExerciseLibraryItemDto[];
           error?: string;
@@ -88,7 +96,7 @@ export function ExerciseLibraryPicker({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/exercise/library", { cache: "no-store" });
+      const res = await fetchLibrary();
       const body = (await res.json().catch(() => ({}))) as {
         exercises?: ExerciseLibraryItemDto[];
         error?: string;
@@ -153,31 +161,13 @@ export function ExerciseLibraryPicker({
     <Collapsible open={open} exitMs={200}>
       <div className="mt-2 space-y-3 rounded-2xl bg-fill p-3">
         <div className="flex items-center gap-2">
-          <label className="flex h-10 min-w-0 flex-1 cursor-text items-center gap-2 rounded-xl bg-group px-3 transition-colors duration-150 focus-within:ring-2 focus-within:ring-sky-500/40">
-            <MagnifyingGlass
-              weight="bold"
-              className="size-4 shrink-0 text-secondary"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              aria-label="Search exercise library"
-              placeholder="Search exercises"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="h-full w-full min-w-0 bg-transparent text-sub outline-none placeholder:text-secondary"
-            />
-            {query ? (
-              <button
-                type="button"
-                aria-label="Clear filter"
-                onClick={() => setQuery("")}
-                className="text-secondary transition duration-150 ease-ios hover:text-label active:scale-90"
-              >
-                <X weight="bold" className="size-3.5" aria-hidden="true" />
-              </button>
-            ) : null}
-          </label>
+          <SearchField
+            aria-label="Search exercise library"
+            placeholder="Search exercises"
+            value={query}
+            onValueChange={setQuery}
+            className="h-10 flex-1 rounded-xl bg-group"
+          />
           <button
             type="button"
             onClick={onClose}

@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { messageOf } from "@/lib/api-client";
+import { reportInvalid } from "@/lib/form-validation";
 import { ErrorNote } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Collapsible } from "@/components/ui/motion";
@@ -26,9 +27,14 @@ export function SheetForm({
   const [lastError, setLastError] = useState<string | null>(null);
   if (error && error !== lastError) setLastError(error);
 
-  async function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (submitting || hideSubmit) return;
+    const invalid = reportInvalid(e.currentTarget);
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -40,7 +46,7 @@ export function SheetForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+    <form noValidate onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
       {topSlot ? <div className="shrink-0 px-5 pb-3 pt-1">{topSlot}</div> : null}
       <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-5 pb-4 pt-1">
         {children}

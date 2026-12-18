@@ -130,6 +130,8 @@ Motion explains continuity and state without slowing daily check-ins. Navigating
 - **Rings** (`src/components/ui/rings.tsx`): progress for one or several values. Always paired with visible text.
 - **Week strip and week bars** (`src/components/day/`): seven days of progress, tap a day to open it.
 - **Calendar** (`src/components/ui/calendar.tsx`): month grid in a sheet from the header, or inline under a form row. The selected day is a label-colored circle, today sits on Fill. Never use the browser date picker.
+- **Time wheel** (`src/components/ui/time-wheel.tsx`): hour, minute, and AM/PM columns under a form row. Scroll, tap, use the arrow keys, or type "1045p". Never use the browser time picker.
+- **Select row** (`src/components/ui/select.tsx`): value with an up-down caret that opens a menu in the top layer. For a few options only. Long lists open a search sheet.
 - **Entry list** (`src/components/day/entry-list.tsx`): Edit reveals red minus buttons.
 - **Toast** (`src/components/layout/toast.tsx`): confirms a log with Undo, or reports a failed action.
 - **Tank** (`src/components/water/tank.tsx`) and **Night sky** (`src/components/sleep/night.tsx`): signature surfaces.

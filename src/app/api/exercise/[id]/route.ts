@@ -1,8 +1,9 @@
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { exerciseLogs, workoutSets, workoutTemplates } from "@/db/schema";
 import { isUuid, parseJsonBody, validationErrorResponse } from "@/lib/api-utils";
+import { selectWorkingSets } from "@/lib/exercise-service";
 import { detectPersonalRecords } from "@/lib/health/workouts";
 import { requireApiSession } from "@/lib/session";
 import { updateExerciseLogSchema } from "@/lib/validators/exercise";
@@ -57,24 +58,9 @@ export async function PATCH(
   let prCount = 0;
 
   if (sets !== undefined && sets.length > 0) {
-    const historicalSets = await db
-      .select({
-        exerciseName: workoutSets.exerciseName,
-        reps: workoutSets.reps,
-        weightKg: workoutSets.weightKg,
-        isWarmup: workoutSets.isWarmup,
-      })
-      .from(workoutSets)
-      .innerJoin(exerciseLogs, eq(workoutSets.exerciseLogId, exerciseLogs.id))
-      .where(
-        and(
-          eq(workoutSets.userId, session.user.id),
-          ne(workoutSets.exerciseLogId, id),
-          isNull(workoutSets.deletedAt),
-          isNull(exerciseLogs.deletedAt),
-          eq(workoutSets.isWarmup, false)
-        )
-      );
+    const historicalSets = await selectWorkingSets(session.user.id, {
+      exceptLogId: id,
+    });
     const detected = detectPersonalRecords(sets, historicalSets);
     prFlags = detected.flags;
     prCount = detected.prCount;

@@ -69,6 +69,8 @@ Every domain table is designed from Phase 1 to support Phase 3 offline-first syn
 - **Soft-Delete Tombstone**: `deletedAt: timestamp("deleted_at", { withTimezone: true })` (`NULL` = active; non-null = tombstone for delta sync).
 - **Origin & Deduplication**: `source` (`'manual' | 'ai' | 'apple_health' | 'health_connect' | 'strava' | 'csv'`) and `externalId` (optional external identifier for idempotent imports).
 
+- **Edit Time**: the four log tables also have `editedAt`, the time of the last edit by the editing device's clock. It decides sync conflicts. `updatedAt` is always server time and drives delta pulls.
+
 ### 2.2 Entity Overview
 
 | Area | Table | Purpose |
@@ -136,6 +138,8 @@ A domain streak counts consecutive calendar days (ending today or yesterday if t
 - All database reads, updates, and soft-deletes filter by `eq(table.userId, session.user.id)` and `isNull(table.deletedAt)`.
 - Request payloads are validated with strict Zod schemas before hitting PostgreSQL.
 
+- `/api/cron/reminders` has no user session. It requires `Authorization: Bearer $CRON_SECRET`.
+
 ### 4.2 Data Portability & Account Deletion
 - **JSON Export (`GET /api/export?format=json`)**: Streams a complete JSON archive of preferences, presets, water logs, food logs, favorite meals, exercise logs (with nested sets), and sleep logs.
 - **CSV Export (`GET /api/export?format=csv`)**: Exports a unified chronological activity CSV with **CSV formula injection sanitization** (any cell starting with `=`, `+`, `-`, `@`, `\t`, or `\r` is prefixed with `'`).
@@ -143,6 +147,21 @@ A domain streak counts consecutive calendar days (ending today or yesterday if t
 
 ### 4.3 Secret Handling (Future AI BYOK)
 User-provided AI API keys (Phase 4) will be encrypted server-side using AES-256-GCM keyed from a dedicated server secret before storing in `user_preferences.encrypted_ai_api_key` and never returned in plaintext to the client.
+
+### 4.4 Offline Sync
+- **Local first**: the UI reads and writes one IndexedDB database per user (`src/lib/offline/`). Browsers that block IndexedDB fall back to the REST API.
+- **Shared math**: `src/lib/health/dashboard.ts` and `src/lib/health/log-values.ts` run on both the server and the client, so numbers match before and after a sync.
+- **Queue**: water, food, exercise, and sleep entries are queued in `outbox`, one change per entry. Presets, favorites, templates, and preferences are readable offline but need a connection to change.
+- **Pull (`GET /api/sync`)**: rows changed since an opaque cursor, 500 per table and page. Once every table is read, the cursor steps back to 30 seconds before the pull began, so rows from slow transactions are not missed.
+- **Push (`POST /api/sync`)**: up to 50 changes. Each is applied on its own and returns `applied`, `stale`, `rejected`, or `failed` with the server's record. The newest `editedAt` wins, and clocks running ahead are limited to server time.
+- **Accounts**: every request names the account the queue belongs to. A mismatch with the session returns `409`, so one user's entries never reach another account.
+- **Sign-out** deletes the local database, cached pages, and push subscription.
+
+### 4.5 Service Worker & Reminders
+- `src/app/sw.ts` is built by `@serwist/turbopack` and served at `/serwist/sw.js`. It precaches scripts and styles, caches signed-in pages network-first, and never caches `/api/*`.
+- Each user has one `reminder_schedules` row per slot (`water`, `breakfast`, `lunch`, `dinner`, `workout`, `bedtime`). Times are local to `user_preferences.timezone`.
+- An occurrence is claimed in the database before it is sent, so overlapping checks never send it twice. Reminders more than 15 minutes late are skipped, as are meals and workouts already logged and water once the goal is met.
+- Push endpoints are limited to known push service hosts, because the server sends requests to them.
 
 ---
 

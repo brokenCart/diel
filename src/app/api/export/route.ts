@@ -6,6 +6,7 @@ import {
   exerciseLogs,
   favoriteMeals,
   foodLogs,
+  reminderSchedules,
   sleepLogs,
   waterLogs,
   waterPresets,
@@ -39,6 +40,7 @@ export async function GET(request: Request) {
     templates,
     templateExercises,
     customExercises,
+    reminders,
   ] = await Promise.all([
     ensureUserPreferences(userId),
     db
@@ -101,6 +103,7 @@ export async function GET(request: Request) {
         )
       )
       .orderBy(asc(exerciseLibrary.name)),
+    db.select().from(reminderSchedules).where(eq(reminderSchedules.userId, userId)),
   ]);
 
   const dateStamp = new Date().toISOString().slice(0, 10);
@@ -203,6 +206,7 @@ export async function GET(request: Request) {
     })),
     customExercises,
     sleepLogs: sleep,
+    reminders,
   };
 
   return new NextResponse(JSON.stringify(payload, null, 2), {
