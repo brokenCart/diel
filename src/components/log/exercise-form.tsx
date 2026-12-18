@@ -9,11 +9,13 @@ import {
   toCanonicalWeightKg,
   weightUnit,
 } from "@/lib/health/units";
+import { resolveExerciseGuide } from "@/lib/health/exercise-guides";
 import { normalizeExerciseName } from "@/lib/health/workouts";
 import type { WorkoutTemplateDto } from "@/lib/types";
 import { EXERCISE_CATEGORIES, INTENSITY_LEVELS } from "@/lib/validators/exercise";
 import { useDay } from "@/components/day/day-provider";
 import { capitalize } from "@/components/day/entries";
+import { ExerciseGuideContent } from "@/components/exercise/exercise-guide-sheet";
 import { ExerciseLibraryPicker } from "@/components/exercise/exercise-library-picker";
 import { RestTimer } from "@/components/exercise/rest-timer";
 import { Button } from "@/components/ui/button";
@@ -30,6 +32,7 @@ import {
   Check,
   ListChecks,
   Minus,
+  PlayCircle,
   Plus,
   Timer,
 } from "@/components/ui/icons";
@@ -97,7 +100,9 @@ function SetRow({
   unit,
   category,
   pickerOpen,
+  guideOpen,
   onTogglePicker,
+  onToggleGuide,
   onChange,
   onToggleComplete,
   onRemove,
@@ -107,11 +112,20 @@ function SetRow({
   unit: string;
   category: Category;
   pickerOpen: boolean;
+  guideOpen: boolean;
   onTogglePicker: () => void;
+  onToggleGuide: () => void;
   onChange: (patch: Partial<DraftSet>) => void;
   onToggleComplete: () => void;
   onRemove: () => void;
 }) {
+  const resolvedGuide = resolveExerciseGuide(set.exerciseName, { category });
+  const [lastGuide, setLastGuide] = useState(resolvedGuide);
+  if (resolvedGuide && resolvedGuide !== lastGuide) {
+    setLastGuide(resolvedGuide);
+  }
+  const displayGuide = resolvedGuide ?? lastGuide;
+
   return (
     <div className="animate-row-in px-4 py-3">
       <div className="flex items-center gap-2">
@@ -124,11 +138,36 @@ function SetRow({
           onChange={(e) => onChange({ exerciseName: e.target.value })}
           className="h-9 min-w-0 flex-1 bg-transparent text-headline outline-none placeholder:text-secondary"
         />
+        {resolvedGuide ? (
+          <button
+            type="button"
+            aria-label={`Form guide for set ${index + 1}`}
+            aria-expanded={guideOpen}
+            onClick={onToggleGuide}
+            className={cn(
+              "flex h-7 shrink-0 items-center justify-center rounded-full px-2 text-foot font-semibold transition duration-150 ease-ios active:scale-90",
+              guideOpen
+                ? "bg-orange-500/15 text-exercise"
+                : "bg-fill text-secondary hover:text-label"
+            )}
+          >
+            <PlayCircle
+              weight={guideOpen ? "fill" : "bold"}
+              className="size-3.5"
+              aria-hidden="true"
+            />
+          </button>
+        ) : null}
         <button
           type="button"
           aria-label={`Pick exercise for set ${index + 1}`}
           onClick={onTogglePicker}
-          className="flex h-7 shrink-0 items-center justify-center rounded-full bg-fill px-2 text-foot font-semibold text-secondary transition duration-150 ease-ios hover:text-label active:scale-90"
+          className={cn(
+            "flex h-7 shrink-0 items-center justify-center rounded-full px-2 text-foot font-semibold transition duration-150 ease-ios active:scale-90",
+            pickerOpen
+              ? "bg-label text-inverse"
+              : "bg-fill text-secondary hover:text-label"
+          )}
         >
           <ListChecks weight="bold" className="size-3.5" aria-hidden="true" />
         </button>
@@ -184,6 +223,20 @@ function SetRow({
         }}
       />
 
+      <Collapsible open={guideOpen && Boolean(resolvedGuide)} exitMs={200}>
+        {displayGuide ? (
+          <div className="mt-2 rounded-2xl bg-fill p-3">
+            <ExerciseGuideContent
+              guide={displayGuide.guide}
+              isFallback={displayGuide.isFallback}
+              subjectName={set.exerciseName}
+              compact
+              paused={!(guideOpen && Boolean(resolvedGuide))}
+            />
+          </div>
+        ) : null}
+      </Collapsible>
+
       <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {SET_FIELDS.map((field) => (
           <label
@@ -215,34 +268,62 @@ function SetRow({
   );
 }
 
+function isValidCategory(value: string | undefined): value is Category {
+  return Boolean(value && (EXERCISE_CATEGORIES as readonly string[]).includes(value));
+}
+
 export function ExerciseForm({
   onDone,
   template,
+  initialExercise,
 }: {
   onDone: () => void;
   template?: WorkoutTemplateDto;
+  initialExercise?: { name: string; category: string };
 }) {
   const { createLog, logTimestamp, unitSystem, templates, refresh } = useDay();
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(
     template?.id ?? null
   );
-  const [title, setTitle] = useState(template?.name ?? "");
+  const [title, setTitle] = useState(
+    template?.name ?? initialExercise?.name ?? ""
+  );
   const [category, setCategory] = useState<Category>(
-    template ? (template.category as Category) : "cardio"
+    template
+      ? (template.category as Category)
+      : isValidCategory(initialExercise?.category)
+        ? initialExercise.category
+        : "cardio"
   );
   const [activityType, setActivityType] = useState(
-    template ? template.category : ""
+    template ? template.category : initialExercise?.name ?? ""
   );
   const [duration, setDuration] = useState(template ? "45" : "30");
   const [intensity, setIntensity] = useState<Intensity>("medium");
   const [calories, setCalories] = useState("");
   const [distance, setDistance] = useState("");
   const [notes, setNotes] = useState("");
-  const [sets, setSets] = useState<DraftSet[]>(() =>
-    template ? buildSetsFromTemplate(template, unitSystem) : []
-  );
+  const [sets, setSets] = useState<DraftSet[]>(() => {
+    if (template) return buildSetsFromTemplate(template, unitSystem);
+    if (initialExercise?.category === "strength") {
+      return [
+        {
+          key: 1,
+          exerciseName: initialExercise.name,
+          reps: "10",
+          weight: "",
+          rpe: "",
+          isWarmup: false,
+          restSeconds: "90",
+          completed: false,
+        },
+      ];
+    }
+    return [];
+  });
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
   const [pickerSetKey, setPickerSetKey] = useState<number | null>(null);
+  const [guideSetKey, setGuideSetKey] = useState<number | null>(null);
   const [timer, setTimer] = useState({
     open: false,
     seconds: 90,
@@ -258,6 +339,7 @@ export function ExerciseForm({
     setSets(buildSetsFromTemplate(tpl, unitSystem));
     setSaveAsTemplate(false);
     setPickerSetKey(null);
+    setGuideSetKey(null);
   }
 
   function startRestTimer(seconds: number) {
@@ -517,9 +599,15 @@ export function ExerciseForm({
                 unit={weightUnit(unitSystem)}
                 category={category}
                 pickerOpen={pickerSetKey === set.key}
-                onTogglePicker={() =>
-                  setPickerSetKey((curr) => (curr === set.key ? null : set.key))
-                }
+                guideOpen={guideSetKey === set.key}
+                onTogglePicker={() => {
+                  setGuideSetKey(null);
+                  setPickerSetKey((curr) => (curr === set.key ? null : set.key));
+                }}
+                onToggleGuide={() => {
+                  setPickerSetKey(null);
+                  setGuideSetKey((curr) => (curr === set.key ? null : set.key));
+                }}
                 onChange={(patch) =>
                   setSets((prev) =>
                     prev.map((row) =>

@@ -38,6 +38,7 @@ interface LogContextValue {
       meal?: MealType;
       foodTab?: "manual" | "search";
       template?: WorkoutTemplateDto;
+      exercise?: { name: string; category: string };
     }
   ) => void;
 }
@@ -58,6 +59,7 @@ export function LogProvider({ children }: { children: ReactNode }) {
     meal?: MealType;
     foodTab?: "manual" | "search";
     template?: WorkoutTemplateDto;
+    exercise?: { name: string; category: string };
     key: number;
     direction: SwapDirection;
   }>({
@@ -74,6 +76,7 @@ export function LogProvider({ children }: { children: ReactNode }) {
       meal: options?.meal,
       foodTab: options?.foodTab,
       template: options?.template,
+      exercise: options?.exercise,
       key: prev.key + 1,
       direction: prev.open ? "forward" : "none",
     }));
@@ -114,7 +117,11 @@ export function LogProvider({ children }: { children: ReactNode }) {
                 onDone={close}
               />
             ) : state.kind === "exercise" ? (
-              <ExerciseForm template={state.template} onDone={close} />
+              <ExerciseForm
+                template={state.template}
+                initialExercise={state.exercise}
+                onDone={close}
+              />
             ) : state.kind === "template" ? (
               <WorkoutTemplateForm template={state.template} onDone={close} />
             ) : (
