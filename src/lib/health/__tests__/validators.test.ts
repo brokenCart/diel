@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { createExerciseLogSchema } from "@/lib/validators/exercise";
-import { createFoodLogSchema } from "@/lib/validators/food";
+import {
+  createExerciseLibrarySchema,
+  createExerciseLogSchema,
+  createWorkoutTemplateSchema,
+  updateWorkoutTemplateSchema,
+} from "@/lib/validators/exercise";
+import {
+  createFoodLogSchema,
+  nutritionSearchQuerySchema,
+} from "@/lib/validators/food";
 import { updatePreferencesSchema } from "@/lib/validators/preferences";
 import { createSleepLogSchema } from "@/lib/validators/sleep";
 import { createWaterLogSchema } from "@/lib/validators/water";
@@ -73,6 +81,91 @@ describe("Zod domain validators", () => {
         unitSystem: "imperial",
         waterGoalMl: 3000,
         dynamicHydrationEnabled: true,
+      }).success
+    ).toBe(true);
+  });
+
+  it("validates nutrition search queries and barcode parameters", () => {
+    expect(nutritionSearchQuerySchema.safeParse({ q: "oats" }).success).toBe(true);
+    expect(
+      nutritionSearchQuerySchema.safeParse({
+        barcode: "049000028904",
+        source: "openfoodfacts",
+      }).success
+    ).toBe(true);
+    expect(nutritionSearchQuerySchema.safeParse({}).success).toBe(false);
+    expect(
+      nutritionSearchQuerySchema.safeParse({ barcode: "abc123" }).success
+    ).toBe(false);
+    expect(nutritionSearchQuerySchema.safeParse({ q: "a" }).success).toBe(false);
+    expect(
+      nutritionSearchQuerySchema.safeParse({ barcode: "123456789012345" })
+        .success
+    ).toBe(false);
+    expect(
+      nutritionSearchQuerySchema.safeParse({ q: "oats", source: "other" }).success
+    ).toBe(false);
+  });
+
+  it("validates custom exercise library items and workout templates", () => {
+    expect(
+      createExerciseLibrarySchema.safeParse({
+        name: "Incline Press",
+        category: "strength",
+        muscleGroup: "chest",
+      }).success
+    ).toBe(true);
+
+    expect(
+      createWorkoutTemplateSchema.safeParse({
+        name: "Push Day",
+        category: "strength",
+        exercises: [
+          {
+            exerciseName: "Barbell Bench Press",
+            targetSets: 4,
+            targetReps: 8,
+            targetWeightKg: 80,
+            restSeconds: 120,
+          },
+        ],
+      }).success
+    ).toBe(true);
+
+    expect(
+      createWorkoutTemplateSchema.safeParse({
+        name: "Empty",
+        exercises: [],
+      }).success
+    ).toBe(false);
+    expect(
+      createWorkoutTemplateSchema.safeParse({
+        name: "Bad sets",
+        exercises: [{ exerciseName: "Squat", targetSets: 0, targetReps: 0 }],
+      }).success
+    ).toBe(false);
+    expect(
+      updateWorkoutTemplateSchema.safeParse({ name: "Renamed Push" }).success
+    ).toBe(true);
+  });
+
+  it("accepts fdcId/barcode on food logs and templateId on exercise logs", () => {
+    expect(
+      createFoodLogSchema.safeParse({
+        mealType: "breakfast",
+        name: "Rolled Oats",
+        calories: 300,
+        fdcId: "173904",
+        barcode: "049000028904",
+      }).success
+    ).toBe(true);
+
+    expect(
+      createExerciseLogSchema.safeParse({
+        title: "Push Day",
+        category: "strength",
+        durationMinutes: 45,
+        templateId: "550e8400-e29b-41d4-a716-446655440000",
       }).success
     ).toBe(true);
   });

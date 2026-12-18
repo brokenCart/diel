@@ -68,6 +68,8 @@ export async function POST(request: Request) {
       servingUnit: rest.servingUnit ?? null,
       servings: rest.servings,
       loggedAt: loggedAt ? new Date(loggedAt) : new Date(),
+      fdcId: rest.fdcId ?? null,
+      barcode: rest.barcode ?? null,
       notes: rest.notes ?? null,
       source: "manual",
     })

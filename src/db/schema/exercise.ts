@@ -12,50 +12,69 @@ import {
 import { sql } from "drizzle-orm";
 import { user } from "./auth";
 
-export const exerciseLibrary = pgTable("exercise_library", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  category: text("category").notNull().default("strength"),
-  muscleGroup: text("muscle_group"),
-  equipment: text("equipment"),
-  isCustom: boolean("is_custom").notNull().default(false),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  deletedAt: timestamp("deleted_at", { withTimezone: true }),
-});
+export const exerciseLibrary = pgTable(
+  "exercise_library",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    category: text("category").notNull().default("strength"),
+    muscleGroup: text("muscle_group"),
+    equipment: text("equipment"),
+    isCustom: boolean("is_custom").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("exercise_library_user_category_idx").on(table.userId, table.category),
+  ]
+);
 
-export const workoutTemplates = pgTable("workout_templates", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  userId: text("user_id")
-    .notNull()
-    .references(() => user.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  description: text("description"),
-  category: text("category").notNull().default("strength"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  deletedAt: timestamp("deleted_at", { withTimezone: true }),
-});
+export const workoutTemplates = pgTable(
+  "workout_templates",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description"),
+    category: text("category").notNull().default("strength"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [index("workout_templates_user_idx").on(table.userId)]
+);
 
-export const workoutTemplateExercises = pgTable("workout_template_exercises", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  templateId: uuid("template_id")
-    .notNull()
-    .references(() => workoutTemplates.id, { onDelete: "cascade" }),
-  userId: text("user_id")
-    .notNull()
-    .references(() => user.id, { onDelete: "cascade" }),
-  exerciseName: text("exercise_name").notNull(),
-  targetSets: integer("target_sets").notNull().default(3),
-  targetReps: integer("target_reps").notNull().default(10),
-  targetWeightKg: real("target_weight_kg"),
-  restSeconds: integer("rest_seconds").default(90),
-  sortOrder: integer("sort_order").notNull().default(0),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  deletedAt: timestamp("deleted_at", { withTimezone: true }),
-});
+export const workoutTemplateExercises = pgTable(
+  "workout_template_exercises",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    templateId: uuid("template_id")
+      .notNull()
+      .references(() => workoutTemplates.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    exerciseName: text("exercise_name").notNull(),
+    targetSets: integer("target_sets").notNull().default(3),
+    targetReps: integer("target_reps").notNull().default(10),
+    targetWeightKg: real("target_weight_kg"),
+    restSeconds: integer("rest_seconds").default(90),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("workout_template_exercises_template_idx").on(
+      table.templateId,
+      table.sortOrder
+    ),
+  ]
+);
 
 export const exerciseLogs = pgTable(
   "exercise_logs",
@@ -115,5 +134,6 @@ export const workoutSets = pgTable(
   },
   (table) => [
     index("workout_sets_exercise_idx").on(table.exerciseLogId, table.setNumber),
+    index("workout_sets_user_exercise_idx").on(table.userId, table.exerciseName),
   ]
 );

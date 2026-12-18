@@ -9,11 +9,15 @@ import { Button } from "@/components/ui/button";
 export function SheetForm({
   submitLabel,
   onSubmit,
+  topSlot,
+  hideSubmit = false,
   children,
 }: {
   submitLabel: string;
   /** Rejects with a message to show in the sheet. */
   onSubmit: () => Promise<void>;
+  topSlot?: ReactNode;
+  hideSubmit?: boolean;
   children: ReactNode;
 }) {
   const [submitting, setSubmitting] = useState(false);
@@ -21,7 +25,7 @@ export function SheetForm({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (submitting) return;
+    if (submitting || hideSubmit) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -34,15 +38,18 @@ export function SheetForm({
 
   return (
     <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+      {topSlot ? <div className="shrink-0 px-5 pb-3 pt-1">{topSlot}</div> : null}
       <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-5 pb-4 pt-1">
         {children}
       </div>
-      <div className="shrink-0 space-y-3 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
-        {error ? <ErrorNote>{error}</ErrorNote> : null}
-        <Button type="submit" size="lg" disabled={submitting} className="w-full">
-          {submitting ? "Saving" : submitLabel}
-        </Button>
-      </div>
+      {hideSubmit ? null : (
+        <div className="shrink-0 space-y-3 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
+          {error ? <ErrorNote>{error}</ErrorNote> : null}
+          <Button type="submit" size="lg" disabled={submitting} className="w-full">
+            {submitting ? "Saving" : submitLabel}
+          </Button>
+        </div>
+      )}
     </form>
   );
 }

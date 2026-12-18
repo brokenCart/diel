@@ -10,6 +10,7 @@ import { LogProvider, useLog } from "@/components/log/log-provider";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { Button } from "@/components/ui/button";
 import {
+  ChartLineUp,
   DOMAIN_ORDER,
   DOMAINS,
   House,
@@ -34,6 +35,17 @@ const NAV_ITEMS: NavItem[] = [
   ...DOMAIN_ORDER.map((domain) => DOMAINS[domain]),
 ];
 
+const SIDEBAR_ITEMS: NavItem[] = [
+  ...NAV_ITEMS,
+  {
+    href: "/trends",
+    label: "Trends",
+    icon: ChartLineUp,
+    solid: "bg-label",
+    text: "text-label",
+  },
+];
+
 function isActive(href: string, pathname: string): boolean {
   return href === "/" ? pathname === "/" : pathname.startsWith(href);
 }
@@ -52,7 +64,7 @@ function Sidebar({ user, pathname }: { user: ShellUser; pathname: string }) {
         <span className="text-title font-bold">Diel</span>
       </Link>
       <nav aria-label="Primary" className="space-y-1">
-        {NAV_ITEMS.map(({ href, label, icon: Glyph, solid }) => {
+        {SIDEBAR_ITEMS.map(({ href, label, icon: Glyph, solid }) => {
           const active = isActive(href, pathname);
           return (
             <Link
@@ -69,7 +81,7 @@ function Sidebar({ user, pathname }: { user: ShellUser; pathname: string }) {
                 className={cn(
                   "flex size-7 items-center justify-center rounded-lg",
                   solid,
-                  href === "/" ? "text-inverse" : "text-white"
+                  href === "/" || href === "/trends" ? "text-inverse" : "text-white"
                 )}
               >
                 <Glyph weight="fill" className="size-4" />

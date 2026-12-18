@@ -1,7 +1,8 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { userPreferences, waterPresets } from "@/db/schema";
+import { exerciseLibrary, userPreferences, waterPresets } from "@/db/schema";
 import { APP_CONFIG, DEFAULT_WATER_PRESETS } from "@/lib/config";
+import { DEFAULT_EXERCISE_LIBRARY } from "@/lib/health/exercises";
 
 export async function ensureUserPreferences(userId: string) {
   const existing = await db.query.userPreferences?.findFirst?.({
@@ -66,5 +67,53 @@ export async function ensureWaterPresets(userId: string) {
         }))
       )
       .returning();
+  });
+}
+
+export async function ensureSeededExerciseLibrary(): Promise<void> {
+  const existing = await db
+    .select({ id: exerciseLibrary.id })
+    .from(exerciseLibrary)
+    .where(
+      and(
+        isNull(exerciseLibrary.userId),
+        eq(exerciseLibrary.isCustom, false),
+        isNull(exerciseLibrary.deletedAt)
+      )
+    )
+    .limit(1);
+
+  if (existing.length > 0) {
+    return;
+  }
+
+  await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext('exercise_library:global'))`
+    );
+    const rechecked = await tx
+      .select({ id: exerciseLibrary.id })
+      .from(exerciseLibrary)
+      .where(
+        and(
+          isNull(exerciseLibrary.userId),
+          eq(exerciseLibrary.isCustom, false),
+          isNull(exerciseLibrary.deletedAt)
+        )
+      )
+      .limit(1);
+
+    if (rechecked.length > 0) return;
+
+    await tx.insert(exerciseLibrary).values(
+      DEFAULT_EXERCISE_LIBRARY.map((item) => ({
+        userId: null,
+        name: item.name,
+        category: item.category,
+        muscleGroup: item.muscleGroup,
+        equipment: item.equipment,
+        isCustom: false,
+      }))
+    );
   });
 }

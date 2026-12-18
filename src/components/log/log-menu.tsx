@@ -1,9 +1,11 @@
 "use client";
 
 import { formatNumber, formatVolume } from "@/lib/health/units";
+import type { WorkoutTemplateDto } from "@/lib/types";
 import { useDay } from "@/components/day/day-provider";
 import {
   BEVERAGE_ICONS,
+  CATEGORY_ICONS,
   DOMAIN_ORDER,
   DOMAINS,
   IconTile,
@@ -24,10 +26,13 @@ export function LogMenu({
   onPick,
   onDone,
 }: {
-  onPick: (domain: Domain) => void;
+  onPick: (
+    domain: Domain,
+    options?: { template?: WorkoutTemplateDto }
+  ) => void;
   onDone: () => void;
 }) {
-  const { data, favorites, unitSystem } = useDay();
+  const { data, favorites, templates, unitSystem } = useDay();
   const { busy, logPreset, logFavorite } = useQuickLog();
 
   const quick = [
@@ -37,7 +42,10 @@ export function LogMenu({
       icon: BEVERAGE_ICONS[preset.beverageType],
       title: preset.label,
       value: formatVolume(preset.amountMl, unitSystem),
-      log: () => logPreset(preset),
+      onSelect: async () => {
+        await logPreset(preset);
+        onDone();
+      },
     })),
     ...favorites.slice(0, 3).map((meal) => ({
       id: meal.id,
@@ -45,7 +53,20 @@ export function LogMenu({
       icon: MEAL_ICONS[meal.mealType],
       title: meal.name,
       value: `${formatNumber(meal.calories)} kcal`,
-      log: () => logFavorite(meal),
+      onSelect: async () => {
+        await logFavorite(meal);
+        onDone();
+      },
+    })),
+    ...templates.slice(0, 2).map((tpl) => ({
+      id: tpl.id,
+      domain: "exercise" as const,
+      icon: CATEGORY_ICONS[tpl.category],
+      title: tpl.name,
+      value: `${tpl.exercises.length} ${tpl.exercises.length === 1 ? "ex" : "exs"}`,
+      onSelect: async () => {
+        onPick("exercise", { template: tpl });
+      },
     })),
   ];
 
@@ -73,10 +94,7 @@ export function LogMenu({
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={async () => {
-                    await item.log();
-                    onDone();
-                  }}
+                  onClick={() => void item.onSelect()}
                   className="group flex w-full items-center gap-3 pl-3.5 text-left active:bg-fill disabled:opacity-50"
                 >
                   <IconTile domain={item.domain} icon={item.icon} size="sm" />

@@ -13,8 +13,17 @@ import {
 import { messageOf, sendJson } from "@/lib/api-client";
 import { getTodayDateStr } from "@/lib/health/dates";
 import type { UnitSystem } from "@/lib/health/units";
-import type { DashboardResponseDto, FavoriteMealDto } from "@/lib/types";
+import type {
+  DashboardResponseDto,
+  FavoriteMealDto,
+  WorkoutTemplateDto,
+} from "@/lib/types";
 import type { Domain } from "@/components/ui/icons";
+
+export interface CreateLogResponse {
+  log: { id: string };
+  prCount?: number;
+}
 
 interface Notice {
   id: number;
@@ -35,6 +44,7 @@ interface DayContextValue {
   setDate: (next: string) => void;
   data: DashboardResponseDto | null;
   favorites: FavoriteMealDto[];
+  templates: WorkoutTemplateDto[];
   unitSystem: UnitSystem;
   /** True while a different day is loading over the one on screen. */
   switching: boolean;
@@ -44,7 +54,11 @@ interface DayContextValue {
   /** Timestamp for a new entry: now for today, the same clock time otherwise. */
   logTimestamp: () => string;
   /** Creates an entry, refreshes the day, and offers Undo. */
-  createLog: (domain: Domain, body: unknown, notice: string) => Promise<void>;
+  createLog: (
+    domain: Domain,
+    body: unknown,
+    notice: string | ((res: CreateLogResponse) => string)
+  ) => Promise<void>;
   deleteLog: (domain: Domain, id: string) => Promise<void>;
   /** Shows a short confirmation without Undo. */
   notify: (text: string) => void;
@@ -69,12 +83,13 @@ function localToday(): string {
 
 async function fetchDay(dateStr: string) {
   const tzOffset = new Date().getTimezoneOffset();
-  const [dayRes, favoritesRes] = await Promise.all([
+  const [dayRes, favoritesRes, templatesRes] = await Promise.all([
     fetch(
       `/api/dashboard?date=${encodeURIComponent(dateStr)}&tzOffset=${tzOffset}`,
       { cache: "no-store" }
     ),
     fetch("/api/food/favorites", { cache: "no-store" }),
+    fetch("/api/exercise/templates", { cache: "no-store" }),
   ]);
   if (!dayRes.ok) {
     const body = await dayRes.json().catch(() => ({}));
@@ -84,7 +99,10 @@ async function fetchDay(dateStr: string) {
   const favorites: FavoriteMealDto[] = favoritesRes.ok
     ? ((await favoritesRes.json()).favorites ?? [])
     : [];
-  return { data, favorites };
+  const templates: WorkoutTemplateDto[] = templatesRes.ok
+    ? ((await templatesRes.json()).templates ?? [])
+    : [];
+  return { data, favorites, templates };
 }
 
 export function DayProvider({
@@ -97,6 +115,7 @@ export function DayProvider({
   const [dateStr, setDateStr] = useState(localToday);
   const [data, setData] = useState<DashboardResponseDto | null>(null);
   const [favorites, setFavorites] = useState<FavoriteMealDto[]>([]);
+  const [templates, setTemplates] = useState<WorkoutTemplateDto[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   // Only the newest request may write state, so quick taps cannot show an old day.
@@ -109,6 +128,7 @@ export function DayProvider({
       if (request !== requestRef.current) return;
       setData(next.data);
       setFavorites(next.favorites);
+      setTemplates(next.templates);
       setError(null);
     } catch (err) {
       if (request !== requestRef.current) return;
@@ -160,15 +180,20 @@ export function DayProvider({
   );
 
   const createLog = useCallback(
-    async (domain: Domain, body: unknown, text: string) => {
-      const { log } = await sendJson<{ log: { id: string } }>(
+    async (
+      domain: Domain,
+      body: unknown,
+      noticeArg: string | ((res: CreateLogResponse) => string)
+    ) => {
+      const res = await sendJson<CreateLogResponse>(
         `/api/${domain}`,
         "POST",
         "Could not save entry",
         body
       );
       await refresh();
-      notify(text, () => deleteLog(domain, log.id));
+      const text = typeof noticeArg === "function" ? noticeArg(res) : noticeArg;
+      notify(text, () => deleteLog(domain, res.log.id));
     },
     [deleteLog, notify, refresh]
   );
@@ -183,6 +208,7 @@ export function DayProvider({
       setDate: setDateStr,
       data,
       favorites,
+      templates,
       unitSystem: data?.preferences.unitSystem ?? "metric",
       switching: data !== null && data.date !== dateStr && error === null,
       error,
@@ -200,6 +226,7 @@ export function DayProvider({
       dateStr,
       data,
       favorites,
+      templates,
       error,
       refresh,
       logTimestamp,

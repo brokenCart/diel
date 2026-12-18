@@ -1,15 +1,21 @@
 "use client";
 
 import { useState } from "react";
+import { sendJson } from "@/lib/api-client";
 import {
+  displayWeightValue,
   distanceUnit,
   toCanonicalDistanceMeters,
   toCanonicalWeightKg,
   weightUnit,
 } from "@/lib/health/units";
+import { normalizeExerciseName } from "@/lib/health/workouts";
+import type { WorkoutTemplateDto } from "@/lib/types";
 import { EXERCISE_CATEGORIES, INTENSITY_LEVELS } from "@/lib/validators/exercise";
 import { useDay } from "@/components/day/day-provider";
 import { capitalize } from "@/components/day/entries";
+import { ExerciseLibraryPicker } from "@/components/exercise/exercise-library-picker";
+import { RestTimer } from "@/components/exercise/rest-timer";
 import { Button } from "@/components/ui/button";
 import {
   Chip,
@@ -17,8 +23,17 @@ import {
   Group,
   HeroNumberInput,
   Segmented,
+  SwitchRow,
 } from "@/components/ui/form";
-import { CATEGORY_ICONS, Minus, Plus } from "@/components/ui/icons";
+import {
+  CATEGORY_ICONS,
+  Check,
+  ListChecks,
+  Minus,
+  Plus,
+  Timer,
+} from "@/components/ui/icons";
+import { cn } from "@/lib/utils";
 import { ChipRow, SheetForm } from "./sheet-form";
 
 type Category = (typeof EXERCISE_CATEGORIES)[number];
@@ -35,30 +50,70 @@ interface DraftSet {
   reps: string;
   weight: string;
   rpe: string;
+  isWarmup: boolean;
+  restSeconds: string;
+  completed: boolean;
 }
 
 const SET_FIELDS = [
   { key: "reps", label: "Reps", max: 1000, step: "1" },
   { key: "weight", label: "Weight", max: 4400, step: "any" },
   { key: "rpe", label: "RPE", max: 10, step: "any" },
+  { key: "restSeconds", label: "Rest", max: 3600, step: "1" },
 ] as const;
+
+function buildSetsFromTemplate(
+  tpl: WorkoutTemplateDto,
+  unitSystem: "metric" | "imperial"
+): DraftSet[] {
+  const rows: DraftSet[] = [];
+  let keyCounter = 1;
+  for (const ex of tpl.exercises) {
+    const count = Math.max(1, ex.targetSets);
+    const weightVal =
+      ex.targetWeightKg !== null && ex.targetWeightKg > 0
+        ? String(displayWeightValue(ex.targetWeightKg, unitSystem))
+        : "";
+    for (let i = 0; i < count; i += 1) {
+      rows.push({
+        key: keyCounter++,
+        exerciseName: ex.exerciseName,
+        reps: String(ex.targetReps),
+        weight: weightVal,
+        rpe: "",
+        isWarmup: false,
+        restSeconds: String(ex.restSeconds ?? 90),
+        completed: false,
+      });
+    }
+  }
+  return rows;
+}
 
 function SetRow({
   set,
   index,
   unit,
+  category,
+  pickerOpen,
+  onTogglePicker,
   onChange,
+  onToggleComplete,
   onRemove,
 }: {
   set: DraftSet;
   index: number;
   unit: string;
+  category: Category;
+  pickerOpen: boolean;
+  onTogglePicker: () => void;
   onChange: (patch: Partial<DraftSet>) => void;
+  onToggleComplete: () => void;
   onRemove: () => void;
 }) {
   return (
     <div className="px-4 py-3">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2">
         <input
           aria-label={`Set ${index + 1} exercise`}
           placeholder="Bench press"
@@ -70,18 +125,69 @@ function SetRow({
         />
         <button
           type="button"
+          aria-label={`Pick exercise for set ${index + 1}`}
+          onClick={onTogglePicker}
+          className="flex h-7 shrink-0 items-center justify-center rounded-full bg-fill px-2 text-foot font-semibold text-secondary"
+        >
+          <ListChecks weight="bold" className="size-3.5" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          aria-label={`Mark set ${index + 1} as warmup`}
+          aria-pressed={set.isWarmup}
+          onClick={() => onChange({ isWarmup: !set.isWarmup })}
+          className={cn(
+            "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-cap font-bold transition-colors",
+            set.isWarmup
+              ? "bg-label text-inverse"
+              : "bg-fill text-secondary"
+          )}
+        >
+          W
+        </button>
+        <button
+          type="button"
+          aria-label={
+            set.completed
+              ? `Unmark set ${index + 1}`
+              : `Complete set ${index + 1} and start rest timer`
+          }
+          aria-pressed={set.completed}
+          onClick={onToggleComplete}
+          className={cn(
+            "flex size-7 shrink-0 items-center justify-center rounded-full transition-colors",
+            set.completed
+              ? "bg-emerald-500 text-white"
+              : "bg-fill text-secondary"
+          )}
+        >
+          <Check weight="bold" className="size-3.5" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
           onClick={onRemove}
           aria-label={`Remove set ${index + 1}`}
-          className="relative flex size-6 shrink-0 items-center justify-center rounded-full bg-red-500 text-white after:absolute after:-inset-2.5"
+          className="relative flex size-6 shrink-0 items-center justify-center rounded-full bg-red-500 text-white after:absolute after:-inset-2"
         >
           <Minus weight="bold" className="size-3.5" aria-hidden="true" />
         </button>
       </div>
-      <div className="mt-1.5 grid grid-cols-3 gap-2">
+
+      <ExerciseLibraryPicker
+        open={pickerOpen}
+        defaultCategory={category}
+        onClose={onTogglePicker}
+        onPick={(picked) => {
+          onChange({ exerciseName: picked.name });
+          onTogglePicker();
+        }}
+      />
+
+      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {SET_FIELDS.map((field) => (
           <label
             key={field.key}
-            className="flex h-11 cursor-text items-center gap-1 rounded-xl bg-fill px-3"
+            className="flex h-10 cursor-text items-center gap-1 rounded-xl bg-fill px-2.5"
           >
             <span className="text-foot text-secondary">
               {field.key === "weight" ? unit : field.label}
@@ -93,10 +199,14 @@ function SetRow({
               min={field.key === "rpe" ? 1 : 0}
               max={field.max}
               step={field.step}
+              placeholder={field.key === "restSeconds" ? "90" : undefined}
               value={set[field.key]}
               onChange={(e) => onChange({ [field.key]: e.target.value })}
-              className="w-full min-w-0 bg-transparent text-right text-headline font-semibold tabular-nums outline-none"
+              className="w-full min-w-0 bg-transparent text-right text-sub font-semibold tabular-nums outline-none placeholder:text-secondary"
             />
+            {field.key === "restSeconds" ? (
+              <span className="text-cap text-secondary">s</span>
+            ) : null}
           </label>
         ))}
       </div>
@@ -104,17 +214,59 @@ function SetRow({
   );
 }
 
-export function ExerciseForm({ onDone }: { onDone: () => void }) {
-  const { createLog, logTimestamp, unitSystem } = useDay();
-  const [title, setTitle] = useState("");
-  const [category, setCategory] = useState<Category>("cardio");
-  const [activityType, setActivityType] = useState("");
-  const [duration, setDuration] = useState("30");
+export function ExerciseForm({
+  onDone,
+  template,
+}: {
+  onDone: () => void;
+  template?: WorkoutTemplateDto;
+}) {
+  const { createLog, logTimestamp, unitSystem, templates, refresh } = useDay();
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(
+    template?.id ?? null
+  );
+  const [title, setTitle] = useState(template?.name ?? "");
+  const [category, setCategory] = useState<Category>(
+    template ? (template.category as Category) : "cardio"
+  );
+  const [activityType, setActivityType] = useState(
+    template ? template.category : ""
+  );
+  const [duration, setDuration] = useState(template ? "45" : "30");
   const [intensity, setIntensity] = useState<Intensity>("medium");
   const [calories, setCalories] = useState("");
   const [distance, setDistance] = useState("");
   const [notes, setNotes] = useState("");
-  const [sets, setSets] = useState<DraftSet[]>([]);
+  const [sets, setSets] = useState<DraftSet[]>(() =>
+    template ? buildSetsFromTemplate(template, unitSystem) : []
+  );
+  const [saveAsTemplate, setSaveAsTemplate] = useState(false);
+  const [pickerSetKey, setPickerSetKey] = useState<number | null>(null);
+  const [timer, setTimer] = useState({
+    open: false,
+    seconds: 90,
+    triggerKey: 0,
+  });
+
+  function applyTemplate(tpl: WorkoutTemplateDto) {
+    setSelectedTemplateId(tpl.id);
+    setTitle(tpl.name);
+    setCategory(tpl.category as Category);
+    setActivityType(tpl.category);
+    setDuration("45");
+    setSets(buildSetsFromTemplate(tpl, unitSystem));
+    setSaveAsTemplate(false);
+    setPickerSetKey(null);
+  }
+
+  function startRestTimer(seconds: number) {
+    const safe = seconds > 0 ? seconds : 90;
+    setTimer((prev) => ({
+      open: true,
+      seconds: safe,
+      triggerKey: prev.triggerKey + 1,
+    }));
+  }
 
   function addSet() {
     setSets((prev) => {
@@ -127,6 +279,9 @@ export function ExerciseForm({ onDone }: { onDone: () => void }) {
           reps: last?.reps ?? "8",
           weight: last?.weight ?? "",
           rpe: last?.rpe ?? "",
+          isWarmup: false,
+          restSeconds: last?.restSeconds ?? "90",
+          completed: false,
         },
       ];
     });
@@ -141,21 +296,76 @@ export function ExerciseForm({ onDone }: { onDone: () => void }) {
       const exerciseName = set.exerciseName.trim();
       const setNumber = (countByExercise.get(exerciseName.toLowerCase()) ?? 0) + 1;
       countByExercise.set(exerciseName.toLowerCase(), setNumber);
+      const parsedRest = Number(set.restSeconds);
       return {
         exerciseName,
         setNumber,
         reps: Math.max(0, Math.round(Number(set.reps) || 0)),
         weightKg: toCanonicalWeightKg(Number(set.weight) || 0, unitSystem),
         rpe: set.rpe ? Number(set.rpe) : null,
-        isWarmup: false,
+        isWarmup: set.isWarmup,
+        restSeconds:
+          set.restSeconds.trim() !== "" && Number.isFinite(parsedRest)
+            ? Math.max(0, Math.round(parsedRest))
+            : null,
       };
     });
 
+    if (saveAsTemplate && setsPayload.length > 0 && !selectedTemplateId) {
+      const grouped = new Map<
+        string,
+        {
+          exerciseName: string;
+          targetSets: number;
+          targetReps: number;
+          targetWeightKg: number | null;
+          restSeconds: number | null;
+        }
+      >();
+      for (const s of setsPayload) {
+        const key = normalizeExerciseName(s.exerciseName);
+        if (!key) continue;
+        const curr = grouped.get(key);
+        if (!curr) {
+          grouped.set(key, {
+            exerciseName: s.exerciseName,
+            targetSets: 1,
+            targetReps: Math.max(1, s.reps),
+            targetWeightKg: s.weightKg > 0 ? s.weightKg : null,
+            restSeconds: s.restSeconds ?? 90,
+          });
+        } else {
+          curr.targetSets += 1;
+          if (s.weightKg > (curr.targetWeightKg ?? 0)) {
+            curr.targetWeightKg = s.weightKg;
+          }
+        }
+      }
+      const templateExercises = [...grouped.values()];
+      if (templateExercises.length > 0) {
+        await sendJson(
+          "/api/exercise/templates",
+          "POST",
+          "Could not save workout template",
+          {
+            name: title.trim(),
+            category,
+            exercises: templateExercises.map((ex, index) => ({
+              ...ex,
+              sortOrder: index,
+            })),
+          }
+        );
+        await refresh();
+      }
+    }
+
     const distanceValue = Number(distance) || 0;
+    const cleanTitle = title.trim();
     await createLog(
       "exercise",
       {
-        title: title.trim(),
+        title: cleanTitle,
         category,
         activityType: activityType.trim() || category,
         durationMinutes,
@@ -166,17 +376,52 @@ export function ExerciseForm({ onDone }: { onDone: () => void }) {
             ? toCanonicalDistanceMeters(distanceValue, unitSystem)
             : null,
         startedAt: logTimestamp(),
+        templateId: selectedTemplateId,
         notes: notes.trim() || null,
         sets: setsPayload.length > 0 ? setsPayload : undefined,
       },
-      `${title.trim()} logged`
+      (res) =>
+        res.prCount && res.prCount > 0
+          ? `${cleanTitle} logged · ${res.prCount} new ${res.prCount === 1 ? "PR" : "PRs"}`
+          : `${cleanTitle} logged`
     );
     onDone();
   }
 
   return (
-    <SheetForm submitLabel="Log workout" onSubmit={submit}>
-      <div className="pt-4">
+    <SheetForm
+      submitLabel="Log workout"
+      onSubmit={submit}
+      topSlot={
+        <RestTimer
+          open={timer.open}
+          initialSeconds={timer.seconds}
+          triggerKey={timer.triggerKey}
+          onDismiss={() => setTimer((prev) => ({ ...prev, open: false }))}
+        />
+      }
+    >
+      {templates.length > 0 ? (
+        <div>
+          <p className="mb-1.5 px-1 text-foot font-semibold text-secondary">
+            Templates
+          </p>
+          <ChipRow label="Templates">
+            {templates.map((tpl) => (
+              <Chip
+                key={tpl.id}
+                selected={selectedTemplateId === tpl.id}
+                icon={CATEGORY_ICONS[tpl.category]}
+                onClick={() => applyTemplate(tpl)}
+              >
+                {tpl.name}
+              </Chip>
+            ))}
+          </ChipRow>
+        </div>
+      ) : null}
+
+      <div className="pt-2">
         <HeroNumberInput
           id="workout-duration"
           label="Duration"
@@ -269,11 +514,29 @@ export function ExerciseForm({ onDone }: { onDone: () => void }) {
                 set={set}
                 index={index}
                 unit={weightUnit(unitSystem)}
+                category={category}
+                pickerOpen={pickerSetKey === set.key}
+                onTogglePicker={() =>
+                  setPickerSetKey((curr) => (curr === set.key ? null : set.key))
+                }
                 onChange={(patch) =>
                   setSets((prev) =>
-                    prev.map((row) => (row.key === set.key ? { ...row, ...patch } : row))
+                    prev.map((row) =>
+                      row.key === set.key ? { ...row, ...patch } : row
+                    )
                   )
                 }
+                onToggleComplete={() => {
+                  const nextCompleted = !set.completed;
+                  setSets((prev) =>
+                    prev.map((row) =>
+                      row.key === set.key ? { ...row, completed: nextCompleted } : row
+                    )
+                  );
+                  if (nextCompleted) {
+                    startRestTimer(Number(set.restSeconds) || 90);
+                  }
+                }}
                 onRemove={() =>
                   setSets((prev) => prev.filter((row) => row.key !== set.key))
                 }
@@ -281,10 +544,32 @@ export function ExerciseForm({ onDone }: { onDone: () => void }) {
             ))}
           </Group>
         ) : null}
-        <Button variant="quiet" onClick={addSet} className="w-full">
-          <Plus weight="bold" className="size-4" aria-hidden="true" />
-          Add set
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="quiet" onClick={addSet} className="flex-1">
+            <Plus weight="bold" className="size-4" aria-hidden="true" />
+            Add set
+          </Button>
+          <Button
+            variant="quiet"
+            onClick={() =>
+              timer.open
+                ? setTimer((prev) => ({ ...prev, open: false }))
+                : startRestTimer(90)
+            }
+          >
+            <Timer weight="bold" className="size-4" aria-hidden="true" />
+            Rest
+          </Button>
+        </div>
+        {sets.length > 0 && !selectedTemplateId ? (
+          <Group>
+            <SwitchRow
+              label="Save as template"
+              checked={saveAsTemplate}
+              onChange={setSaveAsTemplate}
+            />
+          </Group>
+        ) : null}
       </div>
     </SheetForm>
   );

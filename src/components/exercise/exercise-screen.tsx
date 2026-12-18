@@ -1,5 +1,8 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { messageOf, sendJson } from "@/lib/api-client";
+import { formatReadableDate } from "@/lib/health/dates";
 import {
   formatDistance,
   formatDuration,
@@ -7,7 +10,14 @@ import {
   formatWeight,
   type UnitSystem,
 } from "@/lib/health/units";
-import type { DashboardResponseDto, ExerciseLogDto, WorkoutSetDto } from "@/lib/types";
+import { computeWorkoutVolumeKg } from "@/lib/health/workouts";
+import type {
+  DashboardResponseDto,
+  ExerciseLogDto,
+  PersonalRecordDto,
+  WorkoutSetDto,
+  WorkoutTemplateDto,
+} from "@/lib/types";
 import { useDay } from "@/components/day/day-provider";
 import { capitalize, exerciseEntry } from "@/components/day/entries";
 import { EntryList } from "@/components/day/entry-list";
@@ -16,8 +26,17 @@ import { Streak } from "@/components/day/streak";
 import { WeekBars } from "@/components/day/week-bars";
 import { useLog } from "@/components/log/log-provider";
 import { Figure, withSmallUnits } from "@/components/ui/figure";
-import { PersonSimpleRun } from "@/components/ui/icons";
+import {
+  CATEGORY_ICONS,
+  IconTile,
+  Minus,
+  PencilSimple,
+  PersonSimpleRun,
+  Plus,
+  Trophy,
+} from "@/components/ui/icons";
 import { ratioOf, Rings } from "@/components/ui/rings";
+import { cn } from "@/lib/utils";
 
 function ExerciseHero({ data }: { data: DashboardResponseDto }) {
   const { unitSystem } = useDay();
@@ -82,6 +101,188 @@ function ExerciseHero({ data }: { data: DashboardResponseDto }) {
   );
 }
 
+function Templates({ templates }: { templates: WorkoutTemplateDto[] }) {
+  const { refresh, notifyError } = useDay();
+  const { openLog } = useLog();
+  const [editing, setEditing] = useState(false);
+  const isEditing = editing && templates.length > 0;
+
+  async function removeTemplate(template: WorkoutTemplateDto) {
+    try {
+      await sendJson(
+        `/api/exercise/templates/${template.id}`,
+        "DELETE",
+        "Could not delete template"
+      );
+      await refresh();
+    } catch (err) {
+      notifyError(messageOf(err, "Could not delete template"));
+    }
+  }
+
+  const cardBase =
+    "flex h-full min-h-28 w-full flex-col justify-between gap-4 rounded-card bg-surface p-4 text-left transition-transform duration-150";
+
+  return (
+    <section>
+      <div className="mb-2.5 flex items-center justify-between px-1">
+        <h2 className="text-title font-bold">Templates</h2>
+        {templates.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => setEditing((v) => !v)}
+            className="-mr-2 rounded-full px-3 py-1.5 text-sub font-semibold text-secondary"
+          >
+            {isEditing ? "Done" : "Edit"}
+          </button>
+        ) : null}
+      </div>
+      <ul className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto scroll-px-4 px-4 sm:mx-0 sm:px-0">
+        {templates.map((template) => (
+          <li key={template.id} className="w-48 shrink-0 snap-start">
+            <div className={cardBase}>
+              <div className="flex w-full items-start justify-between gap-2">
+                <IconTile
+                  domain="exercise"
+                  icon={CATEGORY_ICONS[template.category]}
+                />
+                {isEditing ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      aria-label={`Edit ${template.name}`}
+                      onClick={() => openLog("template", { template })}
+                      className="flex size-7 items-center justify-center rounded-full bg-fill text-label"
+                    >
+                      <PencilSimple
+                        weight="bold"
+                        className="size-3.5"
+                        aria-hidden="true"
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${template.name}`}
+                      onClick={() => void removeTemplate(template)}
+                      className="flex size-7 items-center justify-center rounded-full bg-red-500 text-white"
+                    >
+                      <Minus weight="bold" className="size-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    aria-label={`Start ${template.name}`}
+                    onClick={() => openLog("exercise", { template })}
+                    className="flex size-7 items-center justify-center rounded-full bg-fill transition-transform active:scale-90"
+                  >
+                    <Plus weight="bold" className="size-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  isEditing
+                    ? openLog("template", { template })
+                    : openLog("exercise", { template })
+                }
+                className="w-full text-left"
+              >
+                <span className="line-clamp-2 block text-sub font-semibold">
+                  {template.name}
+                </span>
+                <span className="mt-0.5 block text-foot tabular-nums text-secondary">
+                  {template.exercises.length}{" "}
+                  {template.exercises.length === 1 ? "exercise" : "exercises"}
+                </span>
+              </button>
+            </div>
+          </li>
+        ))}
+        <li className="w-40 shrink-0 snap-start">
+          <button
+            type="button"
+            onClick={() => openLog("template")}
+            className={cn(
+              cardBase,
+              "items-center justify-center gap-2 bg-fill active:scale-[0.97]"
+            )}
+          >
+            <Plus weight="bold" className="size-5" aria-hidden="true" />
+            <span className="text-sub font-semibold">New template</span>
+          </button>
+        </li>
+      </ul>
+    </section>
+  );
+}
+
+function PersonalRecords({
+  records,
+  unitSystem,
+}: {
+  records: PersonalRecordDto[];
+  unitSystem: UnitSystem;
+}) {
+  const [showAll, setShowAll] = useState(false);
+  if (records.length === 0) return null;
+
+  const visible = showAll ? records : records.slice(0, 6);
+
+  return (
+    <section>
+      <div className="mb-2.5 flex items-center justify-between px-1">
+        <h2 className="text-title font-bold">Personal records</h2>
+        {records.length > 6 ? (
+          <button
+            type="button"
+            onClick={() => setShowAll((v) => !v)}
+            className="-mr-2 rounded-full px-3 py-1.5 text-sub font-semibold text-secondary"
+          >
+            {showAll ? "Show less" : `All ${records.length}`}
+          </button>
+        ) : null}
+      </div>
+      <div className="overflow-hidden rounded-card bg-surface">
+        <ul className="divide-y divide-separator">
+          {visible.map((record) => (
+            <li
+              key={record.exerciseName}
+              className="flex items-center justify-between gap-3 px-4 py-3"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <IconTile domain="exercise" icon={Trophy} size="md" />
+                <div className="min-w-0">
+                  <p className="truncate text-headline font-semibold">
+                    {record.exerciseName}
+                  </p>
+                  <p className="text-foot text-secondary">
+                    {formatReadableDate(record.achievedAt.slice(0, 10))} ·{" "}
+                    {record.totalSets} {record.totalSets === 1 ? "set" : "sets"}
+                  </p>
+                </div>
+              </div>
+              <div className="shrink-0 text-right tabular-nums">
+                <p className="text-headline font-semibold">
+                  {record.bestWeightKg > 0
+                    ? `${record.bestReps} × ${formatWeight(record.bestWeightKg, unitSystem)}`
+                    : `${record.bestReps} reps`}
+                </p>
+                {record.estimated1RmKg > 0 ? (
+                  <p className="text-foot text-exercise">
+                    Est. 1RM {formatWeight(record.estimated1RmKg, unitSystem)}
+                  </p>
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 function groupSets(sets: WorkoutSetDto[]): [string, WorkoutSetDto[]][] {
   const groups = new Map<string, WorkoutSetDto[]>();
   for (const set of sets) {
@@ -97,9 +298,11 @@ function WorkoutDetail({
   log: ExerciseLogDto;
   unitSystem: UnitSystem;
 }) {
+  const volumeKg = computeWorkoutVolumeKg(log.sets);
   const facts = [
     `${capitalize(log.intensity)} intensity`,
     log.distanceMeters ? formatDistance(log.distanceMeters, unitSystem) : null,
+    volumeKg > 0 ? `Volume ${formatWeight(volumeKg, unitSystem)}` : null,
     log.notes,
   ].filter(Boolean);
   return (
@@ -114,11 +317,29 @@ function WorkoutDetail({
                 {sets.map((set) => (
                   <span
                     key={set.id}
-                    className="rounded-lg bg-fill px-2.5 py-1 text-foot font-medium tabular-nums"
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-foot font-medium tabular-nums",
+                      set.isPr
+                        ? "bg-orange-500/15 font-semibold text-exercise"
+                        : "bg-fill"
+                    )}
                   >
+                    {set.isWarmup ? (
+                      <span className="text-secondary">W ·</span>
+                    ) : null}
                     {set.reps} × {formatWeight(set.weightKg, unitSystem)}
                     {set.rpe ? (
                       <span className="text-secondary"> RPE {set.rpe}</span>
+                    ) : null}
+                    {set.isPr ? (
+                      <span className="inline-flex items-center gap-0.5 pl-0.5">
+                        <Trophy
+                          weight="fill"
+                          className="size-3.5"
+                          aria-hidden="true"
+                        />
+                        PR
+                      </span>
                     ) : null}
                   </span>
                 ))}
@@ -132,26 +353,49 @@ function WorkoutDetail({
 }
 
 export function ExerciseScreen() {
-  const { unitSystem } = useDay();
+  const { unitSystem, templates, data } = useDay();
   const { openLog } = useLog();
+  const [records, setRecords] = useState<PersonalRecordDto[]>([]);
+
+  useEffect(() => {
+    if (!data) return;
+    let active = true;
+    void (async () => {
+      try {
+        const res = await fetch("/api/exercise/prs", { cache: "no-store" });
+        if (!res.ok) return;
+        const body = (await res.json()) as { records?: PersonalRecordDto[] };
+        if (active) {
+          setRecords(body.records ?? []);
+        }
+      } catch {
+        // Keep previous records if background fetch fails.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [data]);
+
   return (
     <Screen title="Exercise" domain="exercise">
-      {(data) => {
-        const { logs } = data.summary.exercise;
+      {(dayData) => {
+        const { logs } = dayData.summary.exercise;
         return (
           <div className="space-y-6">
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
-              <ExerciseHero data={data} />
+              <ExerciseHero data={dayData} />
               <WeekBars
                 domain="exercise"
-                values={data.week.map((day) => ({
+                values={dayData.week.map((day) => ({
                   date: day.date,
                   value: day.exerciseMinutes,
                 }))}
-                goal={data.summary.exercise.goalMinutes}
+                goal={dayData.summary.exercise.goalMinutes}
                 format={formatDuration}
               />
             </div>
+            <Templates templates={templates} />
             <EntryList
               title="Workouts"
               entries={logs.map(exerciseEntry)}
@@ -160,9 +404,12 @@ export function ExerciseScreen() {
               onAdd={() => openLog("exercise")}
               renderDetail={(entry) => {
                 const log = logs.find((item) => item.id === entry.id);
-                return log ? <WorkoutDetail log={log} unitSystem={unitSystem} /> : null;
+                return log ? (
+                  <WorkoutDetail log={log} unitSystem={unitSystem} />
+                ) : null;
               }}
             />
+            <PersonalRecords records={records} unitSystem={unitSystem} />
           </div>
         );
       }}

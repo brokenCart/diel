@@ -1,12 +1,13 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { exerciseLogs, workoutSets } from "@/db/schema";
+import { exerciseLogs, workoutSets, workoutTemplates } from "@/db/schema";
 import {
   parseDateQuery,
   parseJsonBody,
   validationErrorResponse,
 } from "@/lib/api-utils";
+import { detectPersonalRecords } from "@/lib/health/workouts";
 import { requireApiSession } from "@/lib/session";
 import { createExerciseLogSchema } from "@/lib/validators/exercise";
 
@@ -77,11 +78,58 @@ export async function POST(request: Request) {
     return validationErrorResponse(parsed.error);
   }
 
-  const { sets, startedAt, endedAt, id, ...rest } = parsed.data;
+  const { sets, startedAt, endedAt, id, templateId, ...rest } = parsed.data;
   const startDate = startedAt ? new Date(startedAt) : new Date();
   const endDate = endedAt
     ? new Date(endedAt)
     : new Date(startDate.getTime() + rest.durationMinutes * 60000);
+
+  if (templateId) {
+    const [tpl] = await db
+      .select({ id: workoutTemplates.id })
+      .from(workoutTemplates)
+      .where(
+        and(
+          eq(workoutTemplates.id, templateId),
+          eq(workoutTemplates.userId, session.user.id),
+          isNull(workoutTemplates.deletedAt)
+        )
+      )
+      .limit(1);
+    if (!tpl) {
+      return NextResponse.json(
+        { error: "Workout template not found" },
+        { status: 404 }
+      );
+    }
+  }
+
+  let prFlags: boolean[] = [];
+  let prCount = 0;
+
+  if (sets && sets.length > 0) {
+    const historicalSets = await db
+      .select({
+        exerciseName: workoutSets.exerciseName,
+        reps: workoutSets.reps,
+        weightKg: workoutSets.weightKg,
+        isWarmup: workoutSets.isWarmup,
+      })
+      .from(workoutSets)
+      .innerJoin(exerciseLogs, eq(workoutSets.exerciseLogId, exerciseLogs.id))
+      .where(
+        and(
+          eq(workoutSets.userId, session.user.id),
+          isNull(workoutSets.deletedAt),
+          isNull(exerciseLogs.deletedAt),
+          eq(workoutSets.isWarmup, false)
+        )
+      );
+
+    const detected = detectPersonalRecords(sets, historicalSets);
+    prFlags = detected.flags;
+    prCount = detected.prCount;
+  }
 
   const result = await db.transaction(async (tx) => {
     const [createdLog] = await tx
@@ -98,6 +146,7 @@ export async function POST(request: Request) {
         distanceMeters: rest.distanceMeters ?? null,
         startedAt: startDate,
         endedAt: endDate,
+        templateId: templateId ?? null,
         notes: rest.notes ?? null,
         source: "manual",
       })
@@ -108,7 +157,7 @@ export async function POST(request: Request) {
       createdSets = await tx
         .insert(workoutSets)
         .values(
-          sets.map((s) => ({
+          sets.map((s, index) => ({
             exerciseLogId: createdLog.id,
             userId: session.user.id,
             exerciseName: s.exerciseName,
@@ -117,6 +166,7 @@ export async function POST(request: Request) {
             weightKg: s.weightKg,
             rpe: s.rpe ?? null,
             isWarmup: s.isWarmup,
+            isPr: prFlags[index] ?? false,
             restSeconds: s.restSeconds ?? null,
           }))
         )
@@ -126,5 +176,5 @@ export async function POST(request: Request) {
     return { ...createdLog, sets: createdSets };
   });
 
-  return NextResponse.json({ log: result }, { status: 201 });
+  return NextResponse.json({ log: result, prCount }, { status: 201 });
 }

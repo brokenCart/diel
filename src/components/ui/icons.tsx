@@ -1,13 +1,17 @@
 "use client";
 
 import type { Icon } from "@phosphor-icons/react";
+import { ArrowCounterClockwise } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
 import { Avocado } from "@phosphor-icons/react/dist/csr/Avocado";
 import { Barbell } from "@phosphor-icons/react/dist/csr/Barbell";
+import { Barcode } from "@phosphor-icons/react/dist/csr/Barcode";
 import { BowlFood } from "@phosphor-icons/react/dist/csr/BowlFood";
 import { CalendarBlank } from "@phosphor-icons/react/dist/csr/CalendarBlank";
 import { CaretDown } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { CaretLeft } from "@phosphor-icons/react/dist/csr/CaretLeft";
 import { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
+import { ChartLineUp } from "@phosphor-icons/react/dist/csr/ChartLineUp";
+import { Check } from "@phosphor-icons/react/dist/csr/Check";
 import { CheckCircle } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import { Coffee } from "@phosphor-icons/react/dist/csr/Coffee";
 import { Cookie } from "@phosphor-icons/react/dist/csr/Cookie";
@@ -21,28 +25,43 @@ import { FishSimple } from "@phosphor-icons/react/dist/csr/FishSimple";
 import { Grains } from "@phosphor-icons/react/dist/csr/Grains";
 import { House } from "@phosphor-icons/react/dist/csr/House";
 import { Lightning } from "@phosphor-icons/react/dist/csr/Lightning";
+import { ListChecks } from "@phosphor-icons/react/dist/csr/ListChecks";
+import { MagnifyingGlass } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import { Minus } from "@phosphor-icons/react/dist/csr/Minus";
 import { Moon } from "@phosphor-icons/react/dist/csr/Moon";
 import { Orange } from "@phosphor-icons/react/dist/csr/Orange";
+import { Pause } from "@phosphor-icons/react/dist/csr/Pause";
+import { PencilSimple } from "@phosphor-icons/react/dist/csr/PencilSimple";
 import { PersonSimpleRun } from "@phosphor-icons/react/dist/csr/PersonSimpleRun";
 import { PersonSimpleTaiChi } from "@phosphor-icons/react/dist/csr/PersonSimpleTaiChi";
 import { PintGlass } from "@phosphor-icons/react/dist/csr/PintGlass";
+import { Play } from "@phosphor-icons/react/dist/csr/Play";
 import { Plus } from "@phosphor-icons/react/dist/csr/Plus";
+import { Repeat } from "@phosphor-icons/react/dist/csr/Repeat";
 import { SoccerBall } from "@phosphor-icons/react/dist/csr/SoccerBall";
+import { SpeakerHigh } from "@phosphor-icons/react/dist/csr/SpeakerHigh";
+import { SpeakerSlash } from "@phosphor-icons/react/dist/csr/SpeakerSlash";
 import { Star } from "@phosphor-icons/react/dist/csr/Star";
 import { Sun } from "@phosphor-icons/react/dist/csr/Sun";
 import { SunHorizon } from "@phosphor-icons/react/dist/csr/SunHorizon";
 import { TeaBag } from "@phosphor-icons/react/dist/csr/TeaBag";
+import { Timer } from "@phosphor-icons/react/dist/csr/Timer";
+import { Trophy } from "@phosphor-icons/react/dist/csr/Trophy";
 import { WarningCircle } from "@phosphor-icons/react/dist/csr/WarningCircle";
 import { X } from "@phosphor-icons/react/dist/csr/X";
 import { cn } from "@/lib/utils";
 
 export {
+  ArrowCounterClockwise,
   Avocado,
+  Barbell,
+  Barcode,
   CalendarBlank,
   CaretDown,
   CaretLeft,
   CaretRight,
+  ChartLineUp,
+  Check,
   CheckCircle,
   Eye,
   EyeSlash,
@@ -50,10 +69,20 @@ export {
   FishSimple,
   Grains,
   House,
+  ListChecks,
+  MagnifyingGlass,
   Minus,
+  Pause,
+  PencilSimple,
   PersonSimpleRun,
+  Play,
   Plus,
+  Repeat,
+  SpeakerHigh,
+  SpeakerSlash,
   Star,
+  Timer,
+  Trophy,
   WarningCircle,
   X,
 };

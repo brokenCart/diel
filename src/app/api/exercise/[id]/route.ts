@@ -1,8 +1,9 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { exerciseLogs, workoutSets } from "@/db/schema";
+import { exerciseLogs, workoutSets, workoutTemplates } from "@/db/schema";
 import { isUuid, parseJsonBody, validationErrorResponse } from "@/lib/api-utils";
+import { detectPersonalRecords } from "@/lib/health/workouts";
 import { requireApiSession } from "@/lib/session";
 import { updateExerciseLogSchema } from "@/lib/validators/exercise";
 
@@ -30,7 +31,54 @@ export async function PATCH(
     return validationErrorResponse(parsed.error);
   }
 
-  const { sets, startedAt, endedAt, ...rest } = parsed.data;
+  const { sets, startedAt, endedAt, templateId, ...rest } = parsed.data;
+
+  if (templateId) {
+    const [tpl] = await db
+      .select({ id: workoutTemplates.id })
+      .from(workoutTemplates)
+      .where(
+        and(
+          eq(workoutTemplates.id, templateId),
+          eq(workoutTemplates.userId, session.user.id),
+          isNull(workoutTemplates.deletedAt)
+        )
+      )
+      .limit(1);
+    if (!tpl) {
+      return NextResponse.json(
+        { error: "Workout template not found" },
+        { status: 404 }
+      );
+    }
+  }
+
+  let prFlags: boolean[] = [];
+  let prCount = 0;
+
+  if (sets !== undefined && sets.length > 0) {
+    const historicalSets = await db
+      .select({
+        exerciseName: workoutSets.exerciseName,
+        reps: workoutSets.reps,
+        weightKg: workoutSets.weightKg,
+        isWarmup: workoutSets.isWarmup,
+      })
+      .from(workoutSets)
+      .innerJoin(exerciseLogs, eq(workoutSets.exerciseLogId, exerciseLogs.id))
+      .where(
+        and(
+          eq(workoutSets.userId, session.user.id),
+          ne(workoutSets.exerciseLogId, id),
+          isNull(workoutSets.deletedAt),
+          isNull(exerciseLogs.deletedAt),
+          eq(workoutSets.isWarmup, false)
+        )
+      );
+    const detected = detectPersonalRecords(sets, historicalSets);
+    prFlags = detected.flags;
+    prCount = detected.prCount;
+  }
 
   const updated = await db.transaction(async (tx) => {
     const [existing] = await tx
@@ -51,6 +99,7 @@ export async function PATCH(
       .update(exerciseLogs)
       .set({
         ...rest,
+        ...(templateId !== undefined ? { templateId } : {}),
         ...(startedAt ? { startedAt: new Date(startedAt) } : {}),
         ...(endedAt !== undefined
           ? { endedAt: endedAt ? new Date(endedAt) : null }
@@ -78,7 +127,7 @@ export async function PATCH(
         nextSets = await tx
           .insert(workoutSets)
           .values(
-            sets.map((s) => ({
+            sets.map((s, index) => ({
               exerciseLogId: id,
               userId: session.user.id,
               exerciseName: s.exerciseName,
@@ -87,6 +136,7 @@ export async function PATCH(
               weightKg: s.weightKg,
               rpe: s.rpe ?? null,
               isWarmup: s.isWarmup,
+              isPr: prFlags[index] ?? false,
               restSeconds: s.restSeconds ?? null,
             }))
           )
@@ -112,7 +162,7 @@ export async function PATCH(
     return NextResponse.json({ error: "Exercise log not found" }, { status: 404 });
   }
 
-  return NextResponse.json({ log: updated });
+  return NextResponse.json({ log: updated, prCount });
 }
 
 export async function DELETE(

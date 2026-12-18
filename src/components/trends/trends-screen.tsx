@@ -1,0 +1,455 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { formatReadableDate } from "@/lib/health/dates";
+import {
+  formatDuration,
+  formatNumber,
+  formatVolume,
+  formatWeight,
+} from "@/lib/health/units";
+import type { AnalyticsRange, AnalyticsResponseDto } from "@/lib/types";
+import { useDay } from "@/components/day/day-provider";
+import { Avatar } from "@/components/day/screen-header";
+import { ErrorNote } from "@/components/ui/alert";
+import { withSmallUnits } from "@/components/ui/figure";
+import { Segmented } from "@/components/ui/form";
+import { DOMAINS, IconTile } from "@/components/ui/icons";
+import { cn } from "@/lib/utils";
+import { CorrelationChart } from "./correlation-chart";
+import { TrendChart } from "./trend-chart";
+
+const RANGE_OPTIONS: { value: AnalyticsRange; label: string }[] = [
+  { value: "7d", label: "7 days" },
+  { value: "30d", label: "30 days" },
+  { value: "90d", label: "90 days" },
+];
+
+function DeltaBadge({ delta }: { delta: number | null }) {
+  if (delta === null || delta === 0) return null;
+  const positive = delta > 0;
+  return (
+    <span
+      className={cn(
+        "rounded-full px-2.5 py-0.5 text-cap font-semibold tabular-nums",
+        positive
+          ? "bg-emerald-500/15 text-food"
+          : "bg-orange-500/15 text-exercise"
+      )}
+    >
+      {positive ? `+${delta}%` : `${delta}%`}
+    </span>
+  );
+}
+
+export function TrendsScreen() {
+  const { user, dateStr, todayStr, unitSystem } = useDay();
+  const [range, setRange] = useState<AnalyticsRange>("30d");
+  const [data, setData] = useState<AnalyticsResponseDto | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [selectedBars, setSelectedBars] = useState<Record<string, number | null>>(
+    {}
+  );
+  const [exerciseMetric, setExerciseMetric] = useState<"minutes" | "volume">(
+    "minutes"
+  );
+
+  const anchorDate = dateStr <= todayStr ? dateStr : todayStr;
+
+  useEffect(() => {
+    let active = true;
+    const tzOffset = new Date().getTimezoneOffset();
+    void (async () => {
+      try {
+        const res = await fetch(
+          `/api/analytics?range=${range}&date=${encodeURIComponent(
+            anchorDate
+          )}&tzOffset=${tzOffset}`,
+          { cache: "no-store" }
+        );
+        const body = (await res.json().catch(() => ({}))) as Partial<
+          AnalyticsResponseDto & { error?: string }
+        >;
+        if (!res.ok) {
+          throw new Error(body.error || "Could not load trends");
+        }
+        if (active) {
+          setData(body as AnalyticsResponseDto);
+          setError(null);
+        }
+      } catch (err) {
+        if (active) {
+          setError(
+            err instanceof Error ? err.message : "Could not load trends"
+          );
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [range, anchorDate, reloadKey]);
+
+  const subtitle = data
+    ? `${formatReadableDate(data.startDate)} to ${formatReadableDate(data.endDate)}`
+    : "";
+
+  const activeExerciseMetric =
+    data && data.summary.exercise.totalVolumeKg > 0 ? exerciseMetric : "minutes";
+
+  const macroAvgTotal = data
+    ? data.summary.food.avgProteinG +
+      data.summary.food.avgCarbsG +
+      data.summary.food.avgFatG
+    : 0;
+
+  return (
+    <div className="space-y-5">
+      <header className="flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="truncate text-large font-bold">Trends</h1>
+          <p className="min-h-5 truncate text-sub font-medium text-secondary">
+            {subtitle}
+          </p>
+        </div>
+        <Link
+          href="/settings"
+          aria-label="Settings"
+          className="rounded-full md:hidden"
+        >
+          <Avatar name={user.name || user.email} />
+        </Link>
+      </header>
+
+      <div className="max-w-sm">
+        <Segmented
+          ariaLabel="Time range"
+          options={RANGE_OPTIONS}
+          value={range}
+          onChange={(next) => {
+            setRange(next);
+            setSelectedBars({});
+          }}
+        />
+      </div>
+
+      {error ? (
+        <ErrorNote onRetry={() => setReloadKey((k) => k + 1)}>{error}</ErrorNote>
+      ) : null}
+
+      {!data && !error ? (
+        <div aria-busy="true" aria-label="Loading trends" className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
+            {[0, 1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="h-72 animate-pulse rounded-card bg-fill"
+              />
+            ))}
+          </div>
+        </div>
+      ) : data ? (
+        <div className="space-y-6">
+          <section aria-label="Daily averages" className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
+            {/* Water Trend */}
+            <article className="flex flex-col justify-between gap-4 rounded-card bg-surface p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <IconTile domain="water" />
+                  <div>
+                    <h2 className="text-headline font-semibold">
+                      {DOMAINS.water.label}
+                    </h2>
+                    <p className="text-foot text-secondary">
+                      {data.summary.water.goalMetDays} of{" "}
+                      {data.summary.water.totalDays} days met ({data.summary.water.goalHitRate}%)
+                    </p>
+                  </div>
+                </div>
+                <DeltaBadge delta={data.summary.water.trendDeltaPct} />
+              </div>
+
+              <div className="flex items-baseline justify-between gap-4">
+                <p className="text-figure font-bold tabular-nums text-water">
+                  {data.summary.water.loggedDays > 0
+                    ? withSmallUnits(
+                        formatVolume(data.summary.water.average, unitSystem)
+                      )
+                    : "No data"}
+                </p>
+                <p className="text-foot font-medium tabular-nums text-secondary">
+                  Goal {formatVolume(data.summary.water.goal, unitSystem)}
+                </p>
+              </div>
+
+              <TrendChart
+                domain="water"
+                ariaLabel="Water intake trend"
+                values={data.days.map((d) => ({
+                  date: d.date,
+                  value: d.waterMl,
+                }))}
+                goal={data.summary.water.goal}
+                format={(v) => formatVolume(v, unitSystem)}
+                selectedIndex={selectedBars.water ?? null}
+                onSelect={(idx) =>
+                  setSelectedBars((prev) => ({ ...prev, water: idx }))
+                }
+              />
+            </article>
+
+            {/* Food Trend */}
+            <article className="flex flex-col justify-between gap-4 rounded-card bg-surface p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <IconTile domain="food" />
+                  <div>
+                    <h2 className="text-headline font-semibold">
+                      {DOMAINS.food.label}
+                    </h2>
+                    <p className="text-foot text-secondary">
+                      {data.summary.food.goalMetDays} of{" "}
+                      {data.summary.food.totalDays} days met ({data.summary.food.goalHitRate}%)
+                    </p>
+                  </div>
+                </div>
+                <DeltaBadge delta={data.summary.food.trendDeltaPct} />
+              </div>
+
+              <div className="flex items-baseline justify-between gap-4">
+                <p className="text-figure font-bold tabular-nums text-food">
+                  {data.summary.food.loggedDays > 0
+                    ? withSmallUnits(
+                        `${formatNumber(Math.round(data.summary.food.average))} kcal`
+                      )
+                    : "No data"}
+                </p>
+                <p className="text-foot font-medium tabular-nums text-secondary">
+                  Goal {formatNumber(data.summary.food.goal)} kcal
+                </p>
+              </div>
+
+              <TrendChart
+                domain="food"
+                ariaLabel="Calorie intake trend"
+                values={data.days.map((d) => ({
+                  date: d.date,
+                  value: d.calories,
+                }))}
+                goal={data.summary.food.goal}
+                format={(v) => `${formatNumber(Math.round(v))} kcal`}
+                selectedIndex={selectedBars.food ?? null}
+                onSelect={(idx) =>
+                  setSelectedBars((prev) => ({ ...prev, food: idx }))
+                }
+              />
+
+              <div className="space-y-2 pt-1">
+                <div className="flex h-2 w-full overflow-hidden rounded-full bg-fill">
+                  {macroAvgTotal > 0 ? (
+                    <>
+                      <span
+                        className="bg-rose-500"
+                        style={{
+                          width: `${(data.summary.food.avgProteinG / macroAvgTotal) * 100}%`,
+                        }}
+                      />
+                      <span
+                        className="bg-amber-500"
+                        style={{
+                          width: `${(data.summary.food.avgCarbsG / macroAvgTotal) * 100}%`,
+                        }}
+                      />
+                      <span
+                        className="bg-teal-500"
+                        style={{
+                          width: `${(data.summary.food.avgFatG / macroAvgTotal) * 100}%`,
+                        }}
+                      />
+                    </>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap justify-between gap-2 text-cap font-semibold tabular-nums text-secondary">
+                  <span className="text-protein">
+                    P {data.summary.food.avgProteinG}g
+                  </span>
+                  <span className="text-carbs">
+                    C {data.summary.food.avgCarbsG}g
+                  </span>
+                  <span className="text-fat">
+                    F {data.summary.food.avgFatG}g
+                  </span>
+                  <span>Fiber {data.summary.food.avgFiberG}g</span>
+                </div>
+              </div>
+            </article>
+
+            {/* Exercise Trend */}
+            <article className="flex flex-col justify-between gap-4 rounded-card bg-surface p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <IconTile domain="exercise" />
+                  <div>
+                    <h2 className="text-headline font-semibold">
+                      {DOMAINS.exercise.label}
+                    </h2>
+                    <p className="text-foot text-secondary">
+                      {data.summary.exercise.totalWorkouts}{" "}
+                      {data.summary.exercise.totalWorkouts === 1
+                        ? "workout"
+                        : "workouts"}
+                      {data.summary.exercise.totalPrs > 0
+                        ? ` · ${data.summary.exercise.totalPrs} ${
+                            data.summary.exercise.totalPrs === 1 ? "PR" : "PRs"
+                          }`
+                        : ""}
+                    </p>
+                  </div>
+                </div>
+                {data.summary.exercise.totalVolumeKg > 0 ? (
+                  <div className="flex rounded-full bg-fill p-0.5">
+                    {(["minutes", "volume"] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => {
+                          setExerciseMetric(mode);
+                          setSelectedBars((prev) => ({ ...prev, exercise: null }));
+                        }}
+                        className={cn(
+                          "rounded-full px-2.5 py-1 text-cap font-semibold transition-colors",
+                          activeExerciseMetric === mode
+                            ? "bg-thumb text-label shadow-[0_1px_4px_rgba(0,0,0,0.1)]"
+                            : "text-secondary"
+                        )}
+                      >
+                        {mode === "minutes" ? "Time" : "Volume"}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <DeltaBadge delta={data.summary.exercise.trendDeltaPct} />
+                )}
+              </div>
+
+              <div className="flex items-baseline justify-between gap-4">
+                <p className="text-figure font-bold tabular-nums text-exercise">
+                  {activeExerciseMetric === "volume"
+                    ? withSmallUnits(
+                        formatWeight(
+                          data.summary.exercise.totalVolumeKg,
+                          unitSystem
+                        )
+                      )
+                    : data.summary.exercise.loggedDays > 0
+                      ? withSmallUnits(
+                          formatDuration(data.summary.exercise.average)
+                        )
+                      : "No data"}
+                </p>
+                <p className="text-foot font-medium tabular-nums text-secondary">
+                  {activeExerciseMetric === "volume"
+                    ? "Total volume"
+                    : `Goal ${formatDuration(data.summary.exercise.goal)}`}
+                </p>
+              </div>
+
+              <TrendChart
+                domain="exercise"
+                ariaLabel={
+                  activeExerciseMetric === "volume"
+                    ? "Workout volume trend"
+                    : "Active time trend"
+                }
+                values={data.days.map((d) => ({
+                  date: d.date,
+                  value:
+                    activeExerciseMetric === "volume"
+                      ? d.workoutVolumeKg
+                      : d.exerciseMinutes,
+                }))}
+                goal={
+                  activeExerciseMetric === "volume"
+                    ? 0
+                    : data.summary.exercise.goal
+                }
+                format={(v) =>
+                  activeExerciseMetric === "volume"
+                    ? formatWeight(v, unitSystem)
+                    : formatDuration(v)
+                }
+                selectedIndex={selectedBars.exercise ?? null}
+                onSelect={(idx) =>
+                  setSelectedBars((prev) => ({ ...prev, exercise: idx }))
+                }
+              />
+            </article>
+
+            {/* Sleep Trend */}
+            <article className="flex flex-col justify-between gap-4 rounded-card bg-surface p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <IconTile domain="sleep" />
+                  <div>
+                    <h2 className="text-headline font-semibold">
+                      {DOMAINS.sleep.label}
+                    </h2>
+                    <p className="text-foot text-secondary">
+                      {data.summary.sleep.goalMetDays} of{" "}
+                      {data.summary.sleep.totalDays} nights met
+                      {data.summary.sleep.avgQuality !== null
+                        ? ` · ${data.summary.sleep.avgQuality}/5 quality`
+                        : ""}
+                    </p>
+                  </div>
+                </div>
+                <DeltaBadge delta={data.summary.sleep.trendDeltaPct} />
+              </div>
+
+              <div className="flex items-baseline justify-between gap-4">
+                <p className="text-figure font-bold tabular-nums text-sleep">
+                  {data.summary.sleep.loggedDays > 0
+                    ? withSmallUnits(formatDuration(data.summary.sleep.average))
+                    : "No data"}
+                </p>
+                <p className="text-foot font-medium tabular-nums text-secondary">
+                  Goal {formatDuration(data.summary.sleep.goal)}
+                </p>
+              </div>
+
+              <TrendChart
+                domain="sleep"
+                ariaLabel="Sleep duration trend"
+                values={data.days.map((d) => ({
+                  date: d.date,
+                  value: d.sleepMinutes,
+                }))}
+                goal={data.summary.sleep.goal}
+                format={formatDuration}
+                selectedIndex={selectedBars.sleep ?? null}
+                onSelect={(idx) =>
+                  setSelectedBars((prev) => ({ ...prev, sleep: idx }))
+                }
+              />
+            </article>
+          </section>
+
+          <section aria-label="Cross-domain connections">
+            <h2 className="mb-3 px-1 text-title font-bold">Connections</h2>
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
+              {data.correlations.map((insight) => (
+                <CorrelationChart
+                  key={insight.id}
+                  insight={insight}
+                  unitSystem={unitSystem}
+                />
+              ))}
+            </div>
+          </section>
+        </div>
+      ) : null}
+    </div>
+  );
+}

@@ -2,12 +2,14 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   pgTable,
   real,
   text,
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { NutritionItemDto } from "@/lib/health/nutrition";
 import { user } from "./auth";
 
 export const foodLogs = pgTable(
@@ -64,4 +66,18 @@ export const favoriteMeals = pgTable(
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (table) => [index("favorite_meals_user_idx").on(table.userId)]
+);
+
+export const nutritionCache = pgTable(
+  "nutrition_cache",
+  {
+    cacheKey: text("cache_key").primaryKey(),
+    provider: text("provider").notNull(),
+    queryType: text("query_type").notNull(),
+    payload: jsonb("payload").$type<NutritionItemDto[]>().notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("nutrition_cache_expires_idx").on(table.expiresAt)]
 );

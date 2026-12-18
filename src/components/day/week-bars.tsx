@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { formatReadableDate } from "@/lib/health/dates";
 import { cn } from "@/lib/utils";
 import { withSmallUnits } from "@/components/ui/figure";
-import { DOMAINS, type Domain } from "@/components/ui/icons";
+import { CaretRight, DOMAINS, type Domain } from "@/components/ui/icons";
 import { useDay } from "./day-provider";
 
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
@@ -107,6 +108,13 @@ export function WeekBars({
           </span>
         ))}
       </div>
+      <Link
+        href="/trends"
+        className="mt-3 inline-flex items-center gap-1 self-end text-foot font-semibold text-secondary transition-colors hover:text-label"
+      >
+        Trends
+        <CaretRight weight="bold" className="size-3.5" aria-hidden="true" />
+      </Link>
     </section>
   );
 }

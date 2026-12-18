@@ -1,0 +1,445 @@
+"use client";
+
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { isLikelyBarcode, normalizeBarcode } from "@/lib/health/nutrition";
+import { formatNumber } from "@/lib/health/units";
+import type {
+  NutritionItemDto,
+  NutritionSearchResponseDto,
+  NutritionSearchSource,
+} from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { ErrorNote } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Chip, Group } from "@/components/ui/form";
+import { Barcode, MagnifyingGlass, X } from "@/components/ui/icons";
+import { ChipRow } from "./sheet-form";
+
+interface BarcodeDetectorLike {
+  detect: (source: HTMLVideoElement) => Promise<{ rawValue?: string }[]>;
+}
+
+interface WindowWithBarcodeDetector {
+  BarcodeDetector?: new (opts?: { formats?: string[] }) => BarcodeDetectorLike;
+}
+
+const SOURCE_OPTIONS: { value: NutritionSearchSource; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "openfoodfacts", label: "Open Food Facts" },
+  { value: "usda", label: "USDA" },
+];
+
+const emptySubscribe = () => () => {};
+
+function getScannerSupport(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    "BarcodeDetector" in window &&
+    Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+  );
+}
+
+export function NutritionSearch({
+  onSelect,
+}: {
+  onSelect: (item: NutritionItemDto) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [barcodeMode, setBarcodeMode] = useState(false);
+  const [source, setSource] = useState<NutritionSearchSource>("all");
+  const [loading, setLoading] = useState(false);
+  const [searched, setSearched] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [partialError, setPartialError] = useState<string | null>(null);
+  const [items, setItems] = useState<NutritionItemDto[]>([]);
+  const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+
+  const canScanBarcode = useSyncExternalStore(
+    emptySubscribe,
+    getScannerSupport,
+    () => false
+  );
+
+  const abortRef = useRef<AbortController | null>(null);
+  const debounceRef = useRef<number | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const scanTimerRef = useRef<number | null>(null);
+
+  const stopCamera = useCallback(() => {
+    if (scanTimerRef.current !== null) {
+      window.clearInterval(scanTimerRef.current);
+      scanTimerRef.current = null;
+    }
+    if (streamRef.current) {
+      for (const track of streamRef.current.getTracks()) {
+        track.stop();
+      }
+      streamRef.current = null;
+    }
+    setScanning(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
+      abortRef.current?.abort();
+      if (scanTimerRef.current !== null) window.clearInterval(scanTimerRef.current);
+      if (streamRef.current) {
+        for (const track of streamRef.current.getTracks()) {
+          track.stop();
+        }
+      }
+    };
+  }, []);
+
+  const executeSearch = useCallback(
+    async (
+      rawInput: string,
+      nextBarcodeMode: boolean,
+      nextSource: NutritionSearchSource
+    ) => {
+      const trimmed = rawInput.trim();
+      const digits = normalizeBarcode(trimmed);
+      const useBarcode =
+        nextBarcodeMode || (isLikelyBarcode(trimmed) && digits.length >= 6);
+
+      if (useBarcode) {
+        if (digits.length < 6 || digits.length > 14) {
+          setError("Enter a 6 to 14 digit barcode");
+          return;
+        }
+      } else if (trimmed.length < 2) {
+        return;
+      }
+
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      setLoading(true);
+      setError(null);
+      setPartialError(null);
+
+      try {
+        const params = new URLSearchParams({ source: nextSource });
+        if (useBarcode) {
+          params.set("barcode", digits);
+        } else {
+          params.set("q", trimmed);
+        }
+
+        const res = await fetch(`/api/food/search?${params.toString()}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const body = (await res.json().catch(() => ({}))) as Partial<
+          NutritionSearchResponseDto & { error?: string }
+        >;
+        if (!res.ok) {
+          throw new Error(body.error || "Could not search foods");
+        }
+        setItems(body.items ?? []);
+        setPartialError(body.partialError ?? null);
+        setSearched(true);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setError(err instanceof Error ? err.message : "Could not search foods");
+      } finally {
+        if (abortRef.current === controller) {
+          setLoading(false);
+        }
+      }
+    },
+    []
+  );
+
+  function scheduleSearch(
+    nextQuery: string,
+    nextBarcodeMode: boolean,
+    nextSource: NutritionSearchSource
+  ) {
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+
+    const trimmed = nextQuery.trim();
+    const digits = normalizeBarcode(trimmed);
+    const ready = nextBarcodeMode
+      ? digits.length >= 6 && digits.length <= 14
+      : trimmed.length >= 2;
+
+    if (!ready) {
+      abortRef.current?.abort();
+      setLoading(false);
+      if (trimmed.length === 0) {
+        setItems([]);
+        setSearched(false);
+        setError(null);
+        setPartialError(null);
+      }
+      return;
+    }
+
+    debounceRef.current = window.setTimeout(() => {
+      void executeSearch(nextQuery, nextBarcodeMode, nextSource);
+    }, 350);
+  }
+
+  async function startCamera() {
+    setScanError(null);
+    try {
+      const Detector = (window as unknown as WindowWithBarcodeDetector)
+        .BarcodeDetector;
+      if (!Detector || !navigator.mediaDevices?.getUserMedia) {
+        setScanError("Barcode camera scanning is not supported on this browser");
+        return;
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" },
+      });
+      streamRef.current = stream;
+      setScanning(true);
+
+      // Attach stream after video mounts.
+      window.requestAnimationFrame(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          void videoRef.current.play().catch(() => {});
+        }
+      });
+
+      const detector = new Detector({
+        formats: ["ean_13", "ean_8", "upc_a", "upc_e"],
+      });
+
+      scanTimerRef.current = window.setInterval(() => {
+        const video = videoRef.current;
+        if (!video || video.readyState < 2) return;
+        void detector
+          .detect(video)
+          .then((codes) => {
+            const rawValue = codes[0]?.rawValue?.trim();
+            if (!rawValue) return;
+            const digits = normalizeBarcode(rawValue);
+            if (digits.length < 6) return;
+            stopCamera();
+            setBarcodeMode(true);
+            setQuery(digits);
+            void executeSearch(digits, true, source);
+          })
+          .catch(() => {});
+      }, 280);
+    } catch {
+      stopCamera();
+      setScanError("Camera access was denied or unavailable");
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-2">
+        <label className="flex h-12 min-w-0 flex-1 cursor-text items-center gap-2.5 rounded-2xl bg-group px-3.5 focus-within:ring-2 focus-within:ring-sky-500/40">
+          {barcodeMode ? (
+            <Barcode weight="bold" className="size-5 shrink-0 text-secondary" aria-hidden="true" />
+          ) : (
+            <MagnifyingGlass
+              weight="bold"
+              className="size-5 shrink-0 text-secondary"
+              aria-hidden="true"
+            />
+          )}
+          <input
+            type={barcodeMode ? "text" : "search"}
+            inputMode={barcodeMode ? "numeric" : "search"}
+            aria-label={barcodeMode ? "Barcode" : "Search foods"}
+            placeholder={
+              barcodeMode ? "Enter barcode digits" : "Search foods or brands"
+            }
+            value={query}
+            onChange={(e) => {
+              const next = e.target.value;
+              setQuery(next);
+              scheduleSearch(next, barcodeMode, source);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (debounceRef.current !== null) {
+                  window.clearTimeout(debounceRef.current);
+                }
+                void executeSearch(query, barcodeMode, source);
+              }
+            }}
+            className="h-full w-full min-w-0 bg-transparent text-headline text-label outline-none placeholder:text-secondary"
+          />
+          {query ? (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => {
+                setQuery("");
+                setItems([]);
+                setSearched(false);
+                setError(null);
+                setPartialError(null);
+              }}
+              className="flex size-7 shrink-0 items-center justify-center rounded-full bg-fill text-secondary"
+            >
+              <X weight="bold" className="size-3.5" aria-hidden="true" />
+            </button>
+          ) : null}
+        </label>
+        <button
+          type="button"
+          aria-pressed={barcodeMode}
+          aria-label="Toggle barcode lookup"
+          onClick={() => {
+            const next = !barcodeMode;
+            setBarcodeMode(next);
+            setError(null);
+            if (!next && scanning) stopCamera();
+            if (query.trim().length > 0) {
+              scheduleSearch(query, next, source);
+            }
+          }}
+          className={cn(
+            "flex size-12 shrink-0 items-center justify-center rounded-2xl transition-colors active:scale-95",
+            barcodeMode
+              ? "bg-label text-inverse"
+              : "bg-group text-label hover:bg-fill"
+          )}
+        >
+          <Barcode weight="bold" className="size-5" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <ChipRow label="Source">
+          {SOURCE_OPTIONS.map((option) => (
+            <Chip
+              key={option.value}
+              selected={source === option.value}
+              onClick={() => {
+                setSource(option.value);
+                if (query.trim().length >= 2) {
+                  void executeSearch(query, barcodeMode, option.value);
+                }
+              }}
+            >
+              {option.label}
+            </Chip>
+          ))}
+        </ChipRow>
+        {canScanBarcode ? (
+          <Button
+            variant="quiet"
+            onClick={() => (scanning ? stopCamera() : void startCamera())}
+          >
+            <Barcode weight="bold" className="size-4" aria-hidden="true" />
+            {scanning ? "Stop camera" : "Scan"}
+          </Button>
+        ) : null}
+      </div>
+
+      {scanError ? <ErrorNote>{scanError}</ErrorNote> : null}
+
+      {scanning ? (
+        <div className="space-y-2 rounded-2xl bg-group p-3">
+          <video
+            ref={videoRef}
+            playsInline
+            muted
+            className="aspect-video w-full rounded-xl bg-black object-cover"
+          />
+          <p className="text-center text-foot text-secondary">
+            Point the camera at a product barcode
+          </p>
+        </div>
+      ) : null}
+
+      {error ? (
+        <ErrorNote
+          onRetry={() => void executeSearch(query, barcodeMode, source)}
+        >
+          {error}
+        </ErrorNote>
+      ) : null}
+
+      {loading ? (
+        <div aria-busy="true" aria-label="Searching foods" className="space-y-2">
+          {[0, 1, 2, 3].map((row) => (
+            <div
+              key={row}
+              className="h-16 animate-pulse rounded-2xl bg-group"
+            />
+          ))}
+        </div>
+      ) : null}
+
+      {!loading && partialError ? (
+        <p className="px-1 text-foot text-secondary">{partialError}</p>
+      ) : null}
+
+      {!loading && !error && !searched ? (
+        <p className="rounded-2xl bg-group px-4 py-6 text-center text-sub text-secondary">
+          {barcodeMode
+            ? "Enter a product barcode from 6 to 14 digits."
+            : "Search by food name, brand, or barcode."}
+        </p>
+      ) : null}
+
+      {!loading && !error && searched && items.length === 0 ? (
+        <p className="rounded-2xl bg-group px-4 py-6 text-center text-sub text-secondary">
+          {barcodeMode
+            ? "No product found for this barcode. Try searching by name."
+            : "No matching foods found."}
+        </p>
+      ) : null}
+
+      {!loading && items.length > 0 ? (
+        <Group title="Results">
+          {items.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onSelect(item)}
+              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-fill active:bg-fill"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-headline font-semibold">
+                  {item.name}
+                </span>
+                <span className="mt-0.5 block truncate text-foot text-secondary">
+                  {[
+                    item.brand,
+                    item.servingLabel ?? `${item.servingSize} ${item.servingUnit}`,
+                    item.source === "openfoodfacts" ? "OFF" : "USDA",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </span>
+              <span className="shrink-0 text-right tabular-nums">
+                <span className="block text-headline font-semibold">
+                  {formatNumber(item.calories)} kcal
+                </span>
+                <span className="block text-foot text-secondary">
+                  P {item.proteinG}g · C {item.carbsG}g · F {item.fatG}g
+                </span>
+              </span>
+            </button>
+          ))}
+        </Group>
+      ) : null}
+    </div>
+  );
+}

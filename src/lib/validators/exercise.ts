@@ -31,8 +31,34 @@ export const createExerciseLogSchema = z.object({
   distanceMeters: z.number().min(0).max(1000000).optional().nullable(),
   startedAt: z.string().datetime().optional(),
   endedAt: z.string().datetime().optional().nullable(),
+  templateId: z.string().uuid().optional().nullable(),
   notes: z.string().max(1000).optional().nullable(),
   sets: z.array(workoutSetInputSchema).max(200).optional(),
 });
 
 export const updateExerciseLogSchema = createExerciseLogSchema.partial().omit({ id: true });
+
+export const createExerciseLibrarySchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  category: z.enum(EXERCISE_CATEGORIES).default("strength"),
+  muscleGroup: z.string().trim().max(40).optional().nullable(),
+  equipment: z.string().trim().max(40).optional().nullable(),
+});
+
+export const workoutTemplateExerciseInputSchema = z.object({
+  exerciseName: z.string().trim().min(1).max(100),
+  targetSets: z.number().int().min(1).max(30).default(3),
+  targetReps: z.number().int().min(1).max(500).default(10),
+  targetWeightKg: z.number().min(0).max(2000).optional().nullable(),
+  restSeconds: z.number().int().min(0).max(3600).optional().nullable().default(90),
+  sortOrder: z.number().int().min(0).max(200).optional(),
+});
+
+export const createWorkoutTemplateSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(500).optional().nullable(),
+  category: z.enum(EXERCISE_CATEGORIES).default("strength"),
+  exercises: z.array(workoutTemplateExerciseInputSchema).min(1).max(50),
+});
+
+export const updateWorkoutTemplateSchema = createWorkoutTemplateSchema.partial();

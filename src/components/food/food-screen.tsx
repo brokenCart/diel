@@ -13,8 +13,16 @@ import { Streak } from "@/components/day/streak";
 import { WeekBars } from "@/components/day/week-bars";
 import { useLog } from "@/components/log/log-provider";
 import { useQuickLog } from "@/components/log/use-quick-log";
+import { Button } from "@/components/ui/button";
 import { Figure } from "@/components/ui/figure";
-import { Fire, IconTile, MEAL_ICONS, Minus, Plus } from "@/components/ui/icons";
+import {
+  Fire,
+  IconTile,
+  MagnifyingGlass,
+  MEAL_ICONS,
+  Minus,
+  Plus,
+} from "@/components/ui/icons";
 import { ratioOf, Rings } from "@/components/ui/rings";
 import { MacroRing, macroStats } from "./macros";
 
@@ -176,6 +184,19 @@ export function FoodScreen() {
                   format={(v) => `${formatNumber(Math.round(v))} kcal`}
                 />
               </div>
+            </div>
+            <div className="flex flex-wrap gap-2.5">
+              <Button
+                variant="quiet"
+                onClick={() => openLog("food", { foodTab: "search" })}
+              >
+                <MagnifyingGlass weight="bold" className="size-4" aria-hidden="true" />
+                Search food
+              </Button>
+              <Button variant="quiet" onClick={() => openLog("food")}>
+                <Plus weight="bold" className="size-4" aria-hidden="true" />
+                Log meal
+              </Button>
             </div>
             {favorites.length > 0 ? <Favorites favorites={favorites} /> : null}
             {meals.length === 0 ? (

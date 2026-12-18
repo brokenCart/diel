@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { formatRelativeDay } from "@/lib/health/dates";
 import { Calendar } from "@/components/ui/calendar";
-import { CalendarBlank } from "@/components/ui/icons";
+import { CalendarBlank, ChartLineUp } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/sheet";
 import { useDay } from "./day-provider";
 
@@ -78,6 +78,13 @@ export function ScreenHeader({ title }: { title?: string }) {
         >
           <CalendarBlank weight="bold" className="size-5" aria-hidden="true" />
         </button>
+        <Link
+          href="/trends"
+          aria-label="Trends"
+          className="flex size-10 items-center justify-center rounded-full bg-surface transition-transform active:scale-90 md:hidden"
+        >
+          <ChartLineUp weight="bold" className="size-5" aria-hidden="true" />
+        </Link>
         <Link href="/settings" aria-label="Settings" className="rounded-full md:hidden">
           <Avatar name={user.name || user.email} />
         </Link>

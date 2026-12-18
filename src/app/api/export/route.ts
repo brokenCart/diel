@@ -1,7 +1,8 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import {
+  exerciseLibrary,
   exerciseLogs,
   favoriteMeals,
   foodLogs,
@@ -9,6 +10,8 @@ import {
   waterLogs,
   waterPresets,
   workoutSets,
+  workoutTemplateExercises,
+  workoutTemplates,
 } from "@/db/schema";
 import { toCsv } from "@/lib/health/export";
 import { requireApiSession } from "@/lib/session";
@@ -24,42 +27,81 @@ export async function GET(request: Request) {
   const format = searchParams.get("format") === "csv" ? "csv" : "json";
   const userId = session.user.id;
 
-  const [prefs, presets, water, food, favorites, exercise, sets, sleep] =
-    await Promise.all([
-      ensureUserPreferences(userId),
-      db
-        .select()
-        .from(waterPresets)
-        .where(and(eq(waterPresets.userId, userId), isNull(waterPresets.deletedAt))),
-      db
-        .select()
-        .from(waterLogs)
-        .where(and(eq(waterLogs.userId, userId), isNull(waterLogs.deletedAt)))
-        .orderBy(desc(waterLogs.loggedAt)),
-      db
-        .select()
-        .from(foodLogs)
-        .where(and(eq(foodLogs.userId, userId), isNull(foodLogs.deletedAt)))
-        .orderBy(desc(foodLogs.loggedAt)),
-      db
-        .select()
-        .from(favoriteMeals)
-        .where(and(eq(favoriteMeals.userId, userId), isNull(favoriteMeals.deletedAt))),
-      db
-        .select()
-        .from(exerciseLogs)
-        .where(and(eq(exerciseLogs.userId, userId), isNull(exerciseLogs.deletedAt)))
-        .orderBy(desc(exerciseLogs.startedAt)),
-      db
-        .select()
-        .from(workoutSets)
-        .where(and(eq(workoutSets.userId, userId), isNull(workoutSets.deletedAt))),
-      db
-        .select()
-        .from(sleepLogs)
-        .where(and(eq(sleepLogs.userId, userId), isNull(sleepLogs.deletedAt)))
-        .orderBy(desc(sleepLogs.wakeTime)),
-    ]);
+  const [
+    prefs,
+    presets,
+    water,
+    food,
+    favorites,
+    exercise,
+    sets,
+    sleep,
+    templates,
+    templateExercises,
+    customExercises,
+  ] = await Promise.all([
+    ensureUserPreferences(userId),
+    db
+      .select()
+      .from(waterPresets)
+      .where(and(eq(waterPresets.userId, userId), isNull(waterPresets.deletedAt))),
+    db
+      .select()
+      .from(waterLogs)
+      .where(and(eq(waterLogs.userId, userId), isNull(waterLogs.deletedAt)))
+      .orderBy(desc(waterLogs.loggedAt)),
+    db
+      .select()
+      .from(foodLogs)
+      .where(and(eq(foodLogs.userId, userId), isNull(foodLogs.deletedAt)))
+      .orderBy(desc(foodLogs.loggedAt)),
+    db
+      .select()
+      .from(favoriteMeals)
+      .where(and(eq(favoriteMeals.userId, userId), isNull(favoriteMeals.deletedAt))),
+    db
+      .select()
+      .from(exerciseLogs)
+      .where(and(eq(exerciseLogs.userId, userId), isNull(exerciseLogs.deletedAt)))
+      .orderBy(desc(exerciseLogs.startedAt)),
+    db
+      .select()
+      .from(workoutSets)
+      .where(and(eq(workoutSets.userId, userId), isNull(workoutSets.deletedAt))),
+    db
+      .select()
+      .from(sleepLogs)
+      .where(and(eq(sleepLogs.userId, userId), isNull(sleepLogs.deletedAt)))
+      .orderBy(desc(sleepLogs.wakeTime)),
+    db
+      .select()
+      .from(workoutTemplates)
+      .where(
+        and(eq(workoutTemplates.userId, userId), isNull(workoutTemplates.deletedAt))
+      )
+      .orderBy(desc(workoutTemplates.updatedAt)),
+    db
+      .select()
+      .from(workoutTemplateExercises)
+      .where(
+        and(
+          eq(workoutTemplateExercises.userId, userId),
+          isNull(workoutTemplateExercises.deletedAt)
+        )
+      )
+      .orderBy(asc(workoutTemplateExercises.sortOrder)),
+    db
+      .select()
+      .from(exerciseLibrary)
+      .where(
+        and(
+          eq(exerciseLibrary.userId, userId),
+          eq(exerciseLibrary.isCustom, true),
+          isNull(exerciseLibrary.deletedAt)
+        )
+      )
+      .orderBy(asc(exerciseLibrary.name)),
+  ]);
 
   const dateStamp = new Date().toISOString().slice(0, 10);
 
@@ -132,6 +174,13 @@ export async function GET(request: Request) {
     setsByExercise.set(s.exerciseLogId, list);
   }
 
+  const exercisesByTemplate = new Map<string, typeof templateExercises>();
+  for (const ex of templateExercises) {
+    const list = exercisesByTemplate.get(ex.templateId) ?? [];
+    list.push(ex);
+    exercisesByTemplate.set(ex.templateId, list);
+  }
+
   const payload = {
     exportedAt: new Date().toISOString(),
     user: {
@@ -148,6 +197,11 @@ export async function GET(request: Request) {
       ...ex,
       sets: setsByExercise.get(ex.id) ?? [],
     })),
+    workoutTemplates: templates.map((tpl) => ({
+      ...tpl,
+      exercises: exercisesByTemplate.get(tpl.id) ?? [],
+    })),
+    customExercises,
     sleepLogs: sleep,
   };
 

@@ -1,4 +1,33 @@
+import type {
+  AnalyticsDayInput,
+  AnalyticsRange,
+  CorrelationBucket,
+  CorrelationInsight,
+  CorrelationMetricKind,
+  CorrelationPoint,
+  CorrelationStats,
+  DomainTrendStats,
+} from "@/lib/health/analytics";
+import type {
+  NutritionItemDto,
+  NutritionSearchSource,
+  NutritionSource,
+} from "@/lib/health/nutrition";
+import type { PersonalRecordSummary } from "@/lib/health/workouts";
 import type { UnitSystem } from "@/lib/health/units";
+
+export type {
+  AnalyticsRange,
+  CorrelationBucket,
+  CorrelationInsight,
+  CorrelationMetricKind,
+  CorrelationPoint,
+  CorrelationStats,
+  DomainTrendStats,
+  NutritionItemDto,
+  NutritionSearchSource,
+  NutritionSource,
+};
 
 export interface UserPreferencesDto {
   userId: string;
@@ -47,6 +76,8 @@ export interface FoodLogDto {
   servingUnit: string | null;
   servings: number;
   loggedAt: string;
+  fdcId: string | null;
+  barcode: string | null;
   notes: string | null;
 }
 
@@ -63,6 +94,15 @@ export interface FavoriteMealDto {
   servingUnit: string | null;
 }
 
+export interface NutritionSearchResponseDto {
+  query: string | null;
+  barcode: string | null;
+  source: NutritionSearchSource;
+  cached: boolean;
+  partialError?: string;
+  items: NutritionItemDto[];
+}
+
 export interface WorkoutSetDto {
   id: string;
   exerciseName: string;
@@ -71,6 +111,7 @@ export interface WorkoutSetDto {
   weightKg: number;
   rpe: number | null;
   isWarmup: boolean;
+  isPr: boolean;
   restSeconds: number | null;
 }
 
@@ -85,9 +126,41 @@ export interface ExerciseLogDto {
   distanceMeters: number | null;
   startedAt: string;
   endedAt: string | null;
+  templateId: string | null;
   notes: string | null;
   sets: WorkoutSetDto[];
 }
+
+export interface ExerciseLibraryItemDto {
+  id: string;
+  userId: string | null;
+  name: string;
+  category: string;
+  muscleGroup: string | null;
+  equipment: string | null;
+  isCustom: boolean;
+}
+
+export interface WorkoutTemplateExerciseDto {
+  id: string;
+  templateId: string;
+  exerciseName: string;
+  targetSets: number;
+  targetReps: number;
+  targetWeightKg: number | null;
+  restSeconds: number | null;
+  sortOrder: number;
+}
+
+export interface WorkoutTemplateDto {
+  id: string;
+  name: string;
+  description: string | null;
+  category: string;
+  exercises: WorkoutTemplateExerciseDto[];
+}
+
+export type PersonalRecordDto = PersonalRecordSummary;
 
 export interface SleepLogDto {
   id: string;
@@ -173,4 +246,34 @@ export interface DashboardResponseDto {
   };
   week: WeekDayDto[];
   timeline: TimelineItemDto[];
+}
+
+export type AnalyticsDayDto = AnalyticsDayInput;
+
+export interface AnalyticsResponseDto {
+  range: AnalyticsRange;
+  startDate: string;
+  endDate: string;
+  preferences: UserPreferencesDto;
+  days: AnalyticsDayDto[];
+  summary: {
+    water: DomainTrendStats;
+    food: DomainTrendStats & {
+      avgProteinG: number;
+      avgCarbsG: number;
+      avgFatG: number;
+      avgFiberG: number;
+    };
+    exercise: DomainTrendStats & {
+      totalWorkouts: number;
+      totalVolumeKg: number;
+      totalCaloriesBurned: number;
+      totalPrs: number;
+    };
+    sleep: DomainTrendStats & {
+      avgQuality: number | null;
+      totalNapMinutes: number;
+    };
+  };
+  correlations: CorrelationInsight[];
 }
