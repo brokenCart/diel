@@ -1,0 +1,38 @@
+import { z } from "zod";
+
+export const MEAL_TYPES = ["breakfast", "lunch", "dinner", "snack"] as const;
+export type MealType = (typeof MEAL_TYPES)[number];
+
+export const createFoodLogSchema = z.object({
+  id: z.string().uuid().optional(),
+  mealType: z.enum(MEAL_TYPES).default("snack"),
+  name: z.string().trim().min(1).max(120),
+  description: z.string().max(500).optional().nullable(),
+  calories: z.number().int().min(0).max(20000).default(0),
+  proteinG: z.number().min(0).max(2000).default(0),
+  carbsG: z.number().min(0).max(2000).default(0),
+  fatG: z.number().min(0).max(2000).default(0),
+  fiberG: z.number().min(0).max(500).default(0),
+  servingSize: z.number().positive().max(10000).optional().nullable(),
+  servingUnit: z.string().max(30).optional().nullable(),
+  servings: z.number().positive().max(100).default(1),
+  loggedAt: z.string().datetime().optional(),
+  notes: z.string().max(500).optional().nullable(),
+  saveAsFavorite: z.boolean().optional(),
+});
+
+export const updateFoodLogSchema = createFoodLogSchema
+  .partial()
+  .omit({ id: true, saveAsFavorite: true });
+
+export const createFavoriteMealSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  mealType: z.enum(MEAL_TYPES).default("snack"),
+  calories: z.number().int().min(0).max(20000).default(0),
+  proteinG: z.number().min(0).max(2000).default(0),
+  carbsG: z.number().min(0).max(2000).default(0),
+  fatG: z.number().min(0).max(2000).default(0),
+  fiberG: z.number().min(0).max(500).default(0),
+  servingSize: z.number().positive().max(10000).optional().nullable(),
+  servingUnit: z.string().max(30).optional().nullable(),
+});

@@ -1,0 +1,55 @@
+const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isValidDateStr(value: string): boolean {
+  if (!DATE_REGEX.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
+}
+
+export function getTodayDateStr(tzOffsetMinutes = 0): string {
+  const now = new Date(Date.now() - tzOffsetMinutes * 60000);
+  return now.toISOString().slice(0, 10);
+}
+
+export function addDays(dateStr: string, delta: number): string {
+  const base = new Date(`${dateStr}T00:00:00.000Z`);
+  base.setUTCDate(base.getUTCDate() + delta);
+  return base.toISOString().slice(0, 10);
+}
+
+/**
+ * Returns [startUtc, endUtc) for a local calendar date `YYYY-MM-DD`, where
+ * `tzOffsetMinutes` matches JS `Date.prototype.getTimezoneOffset()`
+ * (e.g., UTC+5:30 => -330, UTC-5 => +300).
+ */
+export function getUtcDayBounds(
+  dateStr: string,
+  tzOffsetMinutes = 0
+): { start: Date; end: Date } {
+  const safeOffset = Number.isFinite(tzOffsetMinutes) ? tzOffsetMinutes : 0;
+  const midnightUtcMs = Date.parse(`${dateStr}T00:00:00.000Z`);
+  const startMs = midnightUtcMs + safeOffset * 60000;
+  const endMs = startMs + 24 * 60 * 60 * 1000;
+  return {
+    start: new Date(startMs),
+    end: new Date(endMs),
+  };
+}
+
+export function getLocalDateStrFromTimestamp(
+  timestamp: Date,
+  tzOffsetMinutes = 0
+): string {
+  const shifted = new Date(timestamp.getTime() - tzOffsetMinutes * 60000);
+  return shifted.toISOString().slice(0, 10);
+}
+
+export function formatReadableDate(dateStr: string): string {
+  const date = new Date(`${dateStr}T12:00:00.000Z`);
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+}

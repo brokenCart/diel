@@ -1,0 +1,130 @@
+import { and, asc, desc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
+import { NextResponse } from "next/server";
+import { db } from "@/db";
+import { exerciseLogs, workoutSets } from "@/db/schema";
+import {
+  parseDateQuery,
+  parseJsonBody,
+  validationErrorResponse,
+} from "@/lib/api-utils";
+import { requireApiSession } from "@/lib/session";
+import { createExerciseLogSchema } from "@/lib/validators/exercise";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: Request) {
+  const { session, errorResponse } = await requireApiSession();
+  if (errorResponse) return errorResponse;
+
+  const { searchParams } = new URL(request.url);
+  const { dateStr, start, end } = parseDateQuery(searchParams);
+
+  const logs = await db
+    .select()
+    .from(exerciseLogs)
+    .where(
+      and(
+        eq(exerciseLogs.userId, session.user.id),
+        isNull(exerciseLogs.deletedAt),
+        gte(exerciseLogs.startedAt, start),
+        lt(exerciseLogs.startedAt, end)
+      )
+    )
+    .orderBy(desc(exerciseLogs.startedAt));
+
+  const logIds = logs.map((l) => l.id);
+  const setsByLog = new Map<string, (typeof workoutSets.$inferSelect)[]>();
+
+  if (logIds.length > 0) {
+    const sets = await db
+      .select()
+      .from(workoutSets)
+      .where(
+        and(
+          eq(workoutSets.userId, session.user.id),
+          inArray(workoutSets.exerciseLogId, logIds),
+          isNull(workoutSets.deletedAt)
+        )
+      )
+      .orderBy(asc(workoutSets.setNumber));
+
+    for (const s of sets) {
+      const list = setsByLog.get(s.exerciseLogId) ?? [];
+      list.push(s);
+      setsByLog.set(s.exerciseLogId, list);
+    }
+  }
+
+  const enriched = logs.map((log) => ({
+    ...log,
+    sets: setsByLog.get(log.id) ?? [],
+  }));
+
+  return NextResponse.json({ date: dateStr, logs: enriched });
+}
+
+export async function POST(request: Request) {
+  const { session, errorResponse } = await requireApiSession();
+  if (errorResponse) return errorResponse;
+
+  const body = await parseJsonBody(request);
+  if (!body) {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+
+  const parsed = createExerciseLogSchema.safeParse(body);
+  if (!parsed.success) {
+    return validationErrorResponse(parsed.error);
+  }
+
+  const { sets, startedAt, endedAt, id, ...rest } = parsed.data;
+  const startDate = startedAt ? new Date(startedAt) : new Date();
+  const endDate = endedAt
+    ? new Date(endedAt)
+    : new Date(startDate.getTime() + rest.durationMinutes * 60000);
+
+  const result = await db.transaction(async (tx) => {
+    const [createdLog] = await tx
+      .insert(exerciseLogs)
+      .values({
+        ...(id ? { id } : {}),
+        userId: session.user.id,
+        title: rest.title,
+        category: rest.category,
+        activityType: rest.activityType,
+        durationMinutes: rest.durationMinutes,
+        intensity: rest.intensity,
+        caloriesBurned: rest.caloriesBurned ?? null,
+        distanceMeters: rest.distanceMeters ?? null,
+        startedAt: startDate,
+        endedAt: endDate,
+        notes: rest.notes ?? null,
+        source: "manual",
+      })
+      .returning();
+
+    let createdSets: (typeof workoutSets.$inferSelect)[] = [];
+    if (sets && sets.length > 0) {
+      createdSets = await tx
+        .insert(workoutSets)
+        .values(
+          sets.map((s) => ({
+            exerciseLogId: createdLog.id,
+            userId: session.user.id,
+            exerciseName: s.exerciseName,
+            setNumber: s.setNumber,
+            reps: s.reps,
+            weightKg: s.weightKg,
+            rpe: s.rpe ?? null,
+            isWarmup: s.isWarmup,
+            restSeconds: s.restSeconds ?? null,
+          }))
+        )
+        .returning();
+    }
+
+    return { ...createdLog, sets: createdSets };
+  });
+
+  return NextResponse.json({ log: result }, { status: 201 });
+}
