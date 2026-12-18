@@ -64,7 +64,7 @@ Do:
 - Do keep water blue, food green, exercise orange, and sleep indigo everywhere.
 - Do offer Undo after logging.
 - Do use `src/components/ui/motion.tsx` and the motion tokens in `src/app/globals.css` for every route, disclosure, tab switch, list entry, and state transition.
-Components (14): Motion primitives, Buttons, Sheet, Grouped rows, Rings, Calendar, Entry list, Toast, Tank, Primary button, Quiet button, Chip, Form row, Card
+Components (17): Motion primitives, Buttons, Sheet, Grouped rows, Rings, Calendar, Time wheel, Select row, Entry list, Toast, Tank, Night sky, Primary button, Quiet button, Chip, Form row, Card
 Map: src/app/globals.css
 Map: src/components/ui/motion.tsx
 Map: src/components/ui/button.tsx
@@ -73,4 +73,6 @@ Map: src/components/ui/form.tsx
 Map: src/components/ui/rings.tsx
 Map: src/components/day/
 Map: src/components/ui/calendar.tsx
+Map: src/components/ui/time-wheel.tsx
+Map: src/components/ui/select.tsx
 Full: .impeccable/design-full.md (read a section when you need its detail)

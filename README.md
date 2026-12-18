@@ -3,11 +3,13 @@
 Diel is a responsive, multi-user health tracker built with **Next.js (App Router, TypeScript)**, **Tailwind CSS**, **Drizzle ORM**, **PostgreSQL**, and **Better Auth**. It tracks four interconnected areas of daily health:
 
 - **Water Intake**: Quick-add presets, beverage hydration multipliers, metric/imperial units, and dynamic exercise-adjusted hydration goals.
-- **Food & Nutrition**: Meal logging (Breakfast, Lunch, Dinner, Snack), calorie & macro tracking (Protein, Carbs, Fat), and saved favorites for 1-tap re-logging.
-- **Exercise & Workouts**: Cardio/activity logging plus structured strength sets (exercise, reps, weight, RPE).
-- **Sleep & Recovery**: Bedtime & wake time (auto duration & wake-date attribution), naps, 1–5 quality rating, factor tags, and optional sleep stages.
+- **Food & Nutrition**: Meal logging (Breakfast, Lunch, Dinner, Snack), calorie & macro tracking (Protein, Carbs, Fat), saved favorites for 1-tap re-logging, and Open Food Facts / USDA nutrition search with barcode lookup and camera scanning.
+- **Exercise & Workouts**: Cardio/activity logging, structured strength sets (exercise, reps, weight, RPE), seeded and custom exercise library, reusable workout templates, rest timer, automatic PR tracking, and interactive 3D form guides.
+- **Sleep & Recovery**: Bedtime & wake time (auto duration & wake-date attribution), naps, 1-5 quality rating, factor tags, and optional sleep stages.
+- **Trends & Analytics**: 7/30/90-day charts per domain and cross-domain correlation visualizations (`/trends`).
+- **Offline-First PWA & Reminders**: IndexedDB (`dexie`) mirror and outbox queue, `/api/sync`, Serwist service worker, and Web Push reminders.
 
-For the full system architecture and 5-phase roadmap (Nutrition DB search, Offline-first IndexedDB + Web Push, Pluggable AI Health Coach, and Wearable imports/Strava sync), see [docs/DESIGN.md](./docs/DESIGN.md).
+Phases 1-3 are implemented. For the full system architecture and planned Phases 4-5 (Pluggable AI Health Coach, Wearable imports and Strava live sync), see [docs/DESIGN.md](./docs/DESIGN.md).
 
 ---
 
@@ -26,7 +28,7 @@ Generate a secure `BETTER_AUTH_SECRET`:
 openssl rand -base64 32
 ```
 
-Optional OAuth providers (`GOOGLE_CLIENT_ID`/`SECRET`, `GITHUB_CLIENT_ID`/`SECRET`) can be added to `.env` to enable social sign-in buttons automatically.
+Optional OAuth providers (`GOOGLE_CLIENT_ID`/`SECRET`, `GITHUB_CLIENT_ID`/`SECRET`) can be added to `.env` to enable social sign-in buttons automatically. `USDA_API_KEY` is also optional for food search (falls back to Open Food Facts and USDA `DEMO_KEY`).
 
 ### 2. Start PostgreSQL
 You can connect to any PostgreSQL database (Neon, Supabase, local Postgres) via `DATABASE_URL`, or start one locally with Docker Compose:
