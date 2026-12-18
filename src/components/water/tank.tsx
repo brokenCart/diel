@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 const WAVE =
@@ -24,8 +24,8 @@ export function Tank({
     >
       <div
         aria-hidden="true"
-        className="absolute inset-0 -z-10 transition-transform duration-1000 ease-ios"
-        style={{ transform: `translateY(${(1 - level) * 100}%)` }}
+        className="tank-fill absolute inset-0 -z-10"
+        style={{ "--tank-offset": `${(1 - level) * 100}%` } as CSSProperties}
       >
         {level > 0 && level < 1 ? (
           <>
@@ -49,6 +49,13 @@ export function Tank({
         ) : null}
         <div className="h-full bg-sky-400 dark:bg-sky-700" />
       </div>
+      {level >= 1 ? (
+        <div
+          key="goal-sheen"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 -left-1/3 -z-10 w-1/2 animate-goal-sheen bg-linear-to-r from-transparent via-white/30 to-transparent"
+        />
+      ) : null}
       {children}
     </div>
   );

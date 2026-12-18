@@ -193,7 +193,7 @@ export function WorkoutTemplateForm({
       <div className="space-y-3">
         <Group title="Exercises">
           {exercises.map((ex, index) => (
-            <div key={ex.key} className="px-4 py-3">
+            <div key={ex.key} className="animate-row-in px-4 py-3">
               <div className="flex items-center gap-2">
                 <input
                   aria-label={`Exercise ${index + 1} name`}
@@ -212,7 +212,7 @@ export function WorkoutTemplateForm({
                   onClick={() =>
                     setPickerKey((curr) => (curr === ex.key ? null : ex.key))
                   }
-                  className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-fill px-2.5 text-foot font-semibold text-secondary"
+                  className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-fill px-2.5 text-foot font-semibold text-secondary transition duration-150 ease-ios hover:text-label active:scale-95"
                 >
                   <ListChecks weight="bold" className="size-3.5" aria-hidden="true" />
                   Pick
@@ -226,7 +226,7 @@ export function WorkoutTemplateForm({
                         prev.filter((row) => row.key !== ex.key)
                       )
                     }
-                    className="flex size-6 shrink-0 items-center justify-center rounded-full bg-red-500 text-white"
+                    className="flex size-6 shrink-0 items-center justify-center rounded-full bg-red-500 text-white transition duration-150 ease-ios hover:opacity-90 active:scale-90"
                   >
                     <Minus weight="bold" className="size-3.5" aria-hidden="true" />
                   </button>

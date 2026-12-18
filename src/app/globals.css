@@ -59,10 +59,25 @@
 
   --radius-card: 1.625rem;
   --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 
-  --animate-ring: ring-in 900ms var(--ease-ios) backwards;
+  --animate-ring: ring-in var(--duration-ring, 900ms) var(--ease-ios) backwards;
   --animate-slosh: slosh 2400ms cubic-bezier(0.22, 1, 0.36, 1);
-  --animate-toast: toast-in 380ms var(--ease-ios);
+  --animate-toast: toast-in 320ms var(--ease-ios) both;
+  --animate-toast-out: toast-out 180ms ease-in forwards;
+  --animate-surface-in: surface-in var(--duration-flow, 300ms) var(--ease-ios) both;
+  --animate-view-in: view-in var(--duration-state, 220ms) var(--ease-ios) both;
+  --animate-slide-left: slide-left var(--duration-state, 220ms) var(--ease-ios) both;
+  --animate-slide-right: slide-right var(--duration-state, 220ms) var(--ease-ios) both;
+  --animate-row-in: row-in 260ms var(--ease-ios) both;
+  --animate-pill-in: pill-in 220ms var(--ease-ios) both;
+  --animate-pop: pop 220ms var(--ease-out-expo) both;
+  --animate-flow-in: flow-in 380ms var(--ease-ios) both;
+  --animate-bar-rise: bar-rise 420ms var(--ease-ios) both;
+  --animate-bar-x: bar-x 420ms var(--ease-ios) both;
+  --animate-dot-in: dot-in 280ms var(--ease-ios) both;
+  --animate-star-in: star-in 520ms var(--ease-out-expo) both;
+  --animate-goal-sheen: goal-sheen 900ms var(--ease-out-expo) both;
 
   @keyframes ring-in {
     from {
@@ -80,7 +95,123 @@
   @keyframes toast-in {
     from {
       opacity: 0;
-      transform: translateY(16px) scale(0.96);
+      transform: translateY(var(--motion-distance, 10px)) scale(var(--motion-scale-in, 0.96));
+    }
+  }
+  @keyframes toast-out {
+    to {
+      opacity: 0;
+      transform: translateY(var(--motion-distance, 10px)) scale(var(--motion-scale-in, 0.96));
+    }
+  }
+  @keyframes surface-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--motion-distance, 14px));
+    }
+  }
+  @keyframes flow-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--motion-distance, 14px)) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes view-in {
+    from {
+      opacity: 0;
+      transform: translateY(calc(var(--motion-distance, 10px) * 0.6));
+    }
+  }
+  @keyframes slide-left {
+    from {
+      opacity: 0;
+      transform: translateX(var(--motion-slide-x, 16px));
+    }
+  }
+  @keyframes slide-right {
+    from {
+      opacity: 0;
+      transform: translateX(calc(var(--motion-slide-x, 16px) * -1));
+    }
+  }
+  @keyframes row-in {
+    from {
+      opacity: 0;
+      transform: translateY(calc(var(--motion-distance, 10px) * 0.8));
+    }
+  }
+  @keyframes pill-in {
+    from {
+      opacity: 0;
+      transform: scale(var(--motion-scale-in, 0.96));
+    }
+  }
+  @keyframes pop {
+    0% {
+      transform: scale(0.92);
+    }
+    60% {
+      transform: scale(1.06);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+  @keyframes bar-rise {
+    from {
+      opacity: 0;
+      transform: scaleY(0.15);
+    }
+    to {
+      opacity: 1;
+      transform: scaleY(1);
+    }
+  }
+  @keyframes bar-x {
+    from {
+      opacity: 0;
+      transform: scaleX(0.35);
+    }
+    to {
+      opacity: 1;
+      transform: scaleX(1);
+    }
+  }
+  @keyframes dot-in {
+    from {
+      opacity: 0;
+      transform: scale(0.5);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  @keyframes star-in {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  @keyframes goal-sheen {
+    0% {
+      opacity: 0;
+      transform: translateX(-120%) skewX(-18deg);
+    }
+    35% {
+      opacity: 0.32;
+    }
+    100% {
+      opacity: 0;
+      transform: translateX(220%) skewX(-18deg);
     }
   }
 }
@@ -106,6 +237,20 @@
     --carbs: #b45f00;
     --fat: #0f766e;
     --destructive: #d70015;
+    --scrim: rgba(0, 0, 0, 0.4);
+
+    /* Motion spatial & timing tokens (collapsed automatically under reduced motion) */
+    --motion-distance: 14px;
+    --motion-slide-x: 20px;
+    --motion-scale-in: 0.96;
+    --motion-scale-press: 0.97;
+    --motion-stagger: 45ms;
+    --duration-fast: 150ms;
+    --duration-state: 220ms;
+    --duration-flow: 320ms;
+    --duration-exit: 180ms;
+    --duration-data: 650ms;
+    --duration-ring: 900ms;
   }
 
   .dark {
@@ -190,19 +335,6 @@
   input[type="time"]::-webkit-datetime-edit {
     justify-content: center;
   }
-
-  @media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after,
-    *::backdrop {
-      animation-duration: 0.01ms !important;
-      animation-delay: 0ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
-      scroll-behavior: auto !important;
-    }
-  }
 }
 
 @layer components {
@@ -223,15 +355,20 @@
     flex-direction: column;
     transform: translateY(100%);
     transition:
-      transform 420ms var(--ease-ios),
-      opacity 260ms ease-out,
-      overlay 420ms allow-discrete,
-      display 420ms allow-discrete;
+      transform 280ms var(--ease-ios),
+      opacity 180ms ease-in,
+      overlay 280ms allow-discrete,
+      display 280ms allow-discrete;
   }
 
   .sheet[open] {
     display: flex;
     transform: translateY(var(--drag, 0px));
+    transition:
+      transform 380ms var(--ease-ios),
+      opacity 240ms ease-out,
+      overlay 380ms allow-discrete,
+      display 380ms allow-discrete;
   }
 
   .sheet[data-dragging="true"] {
@@ -241,13 +378,21 @@
   .sheet::backdrop {
     background: rgba(0, 0, 0, 0);
     transition:
-      background-color 320ms ease-out,
-      overlay 420ms allow-discrete,
-      display 420ms allow-discrete;
+      background-color 240ms ease-in,
+      overlay 280ms allow-discrete,
+      display 280ms allow-discrete;
   }
 
   .sheet[open]::backdrop {
-    background: rgba(0, 0, 0, 0.4);
+    background: rgba(0, 0, 0, calc(0.4 * (1 - var(--drag-progress, 0))));
+    transition:
+      background-color 320ms ease-out,
+      overlay 380ms allow-discrete,
+      display 380ms allow-discrete;
+  }
+
+  .sheet[data-dragging="true"]::backdrop {
+    transition: none;
   }
 
   @starting-style {
@@ -277,6 +422,10 @@
       transform: none;
     }
 
+    .sheet[open]::backdrop {
+      background: var(--scrim);
+    }
+
     @starting-style {
       .sheet[open] {
         opacity: 0;
@@ -291,5 +440,244 @@
 
   .no-scrollbar::-webkit-scrollbar {
     display: none;
+  }
+
+  .collapsible {
+    display: grid;
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition:
+      grid-template-rows var(--duration-flow, 320ms) var(--ease-ios),
+      opacity var(--duration-state, 220ms) ease-out;
+  }
+
+  .collapsible[data-state="closed"] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition:
+      grid-template-rows var(--duration-exit, 180ms) var(--ease-ios),
+      opacity var(--duration-fast, 150ms) ease-in;
+  }
+
+  .flow-item {
+    animation: var(--animate-flow-in);
+    animation-delay: calc(var(--flow-index, 0) * var(--motion-stagger, 45ms));
+  }
+
+  .card-interactive {
+    transition:
+      transform 180ms var(--ease-ios),
+      scale 180ms var(--ease-ios),
+      opacity 180ms ease-out,
+      background-color 180ms ease-out,
+      box-shadow 260ms var(--ease-ios);
+  }
+
+  .card-interactive:hover {
+    box-shadow: 0 12px 28px -14px rgba(0, 0, 0, 0.14);
+  }
+
+  .dark .card-interactive:hover {
+    box-shadow: 0 12px 28px -14px rgba(0, 0, 0, 0.55);
+  }
+
+  .bar-clip {
+    clip-path: inset(var(--bar-inset, 96%) 0 0 0 round var(--bar-radius, 0.5rem));
+    transition:
+      clip-path 560ms var(--ease-ios),
+      background-color 220ms ease-out,
+      opacity 150ms ease-out;
+    animation: bar-clip-in 540ms var(--ease-ios) backwards;
+  }
+
+  @keyframes bar-clip-in {
+    from {
+      clip-path: inset(96% 0 0 0 round var(--bar-radius, 0.5rem));
+    }
+    to {
+      clip-path: inset(var(--bar-inset, 96%) 0 0 0 round var(--bar-radius, 0.5rem));
+    }
+  }
+
+  .tank-fill {
+    transform: translateY(var(--tank-offset, 100%));
+    transition: transform 950ms var(--ease-ios);
+    animation: tank-rise 900ms var(--ease-ios) backwards;
+  }
+
+  @keyframes tank-rise {
+    from {
+      transform: translateY(100%);
+    }
+    to {
+      transform: translateY(var(--tank-offset, 100%));
+    }
+  }
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(app-sidebar),
+::view-transition-group(app-tabbar),
+::view-transition-group(app-toast) {
+  animation: none;
+}
+
+::view-transition-group(app-sidebar),
+::view-transition-group(app-tabbar) {
+  z-index: 50;
+}
+
+::view-transition-group(app-toast) {
+  z-index: 60;
+}
+
+::view-transition-old(app-sidebar),
+::view-transition-old(app-tabbar),
+::view-transition-old(app-toast) {
+  display: none;
+}
+
+::view-transition-new(app-sidebar),
+::view-transition-new(app-tabbar),
+::view-transition-new(app-toast) {
+  animation: none;
+}
+
+::view-transition-old(.route-exit) {
+  animation: 120ms ease-out both vt-fade-out;
+}
+
+::view-transition-new(.route-enter) {
+  animation: 220ms var(--ease-ios) 80ms both vt-fade-in;
+}
+
+::view-transition-group(.vessel-morph) {
+  animation-duration: 340ms;
+  animation-timing-function: var(--ease-ios);
+}
+
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-distance, 10px));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-distance: 0px;
+    --motion-slide-x: 0px;
+    --motion-scale-in: 1;
+    --motion-scale-press: 1;
+    --motion-stagger: 0ms;
+    --duration-fast: 120ms;
+    --duration-state: 140ms;
+    --duration-flow: 160ms;
+    --duration-exit: 120ms;
+    --duration-data: 180ms;
+    --duration-ring: 0ms;
+  }
+
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-slosh,
+  .animate-pulse,
+  .animate-goal-sheen,
+  .animate-ring,
+  .tank-fill,
+  .bar-clip {
+    animation: none !important;
+  }
+
+  .animate-bar-rise,
+  .animate-bar-x,
+  .animate-dot-in,
+  .animate-star-in,
+  .animate-pop,
+  .flow-item {
+    animation: view-in var(--duration-state) ease-out both;
+    animation-delay: 0ms;
+  }
+
+  .collapsible {
+    transition: opacity var(--duration-state) ease-out;
+  }
+
+  .collapsible[data-state="closed"] {
+    transition: opacity var(--duration-exit) ease-in;
+  }
+
+  .bar-clip {
+    transition: background-color 160ms ease-out;
+  }
+
+  .sheet {
+    transform: none;
+    opacity: 0;
+    transition:
+      opacity 160ms ease-in,
+      overlay 160ms allow-discrete,
+      display 160ms allow-discrete;
+  }
+
+  .sheet[open] {
+    transform: translateY(var(--drag, 0px));
+    opacity: 1;
+    transition:
+      opacity 160ms ease-out,
+      overlay 160ms allow-discrete,
+      display 160ms allow-discrete;
+  }
+
+  .sheet::backdrop,
+  .sheet[open]::backdrop {
+    transition:
+      background-color 160ms ease-out,
+      overlay 160ms allow-discrete,
+      display 160ms allow-discrete;
+  }
+
+  .sheet[open]::backdrop {
+    background: var(--scrim);
+  }
+
+  @starting-style {
+    .sheet[open] {
+      transform: none;
+      opacity: 0;
+    }
+  }
+
+  ::view-transition-group(*) {
+    animation: none !important;
+  }
+
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 140ms !important;
+    animation-delay: 0ms !important;
+  }
+
+  ::view-transition-old(.route-exit) {
+    animation: 80ms ease-out both vt-fade-out !important;
+  }
+
+  ::view-transition-new(.route-enter) {
+    animation: 120ms ease-out 70ms both vt-fade-in !important;
   }
 }

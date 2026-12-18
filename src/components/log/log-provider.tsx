@@ -11,6 +11,7 @@ import {
 import type { WorkoutTemplateDto } from "@/lib/types";
 import type { MealType } from "@/lib/validators/food";
 import type { Domain } from "@/components/ui/icons";
+import { ViewSwap, type SwapDirection } from "@/components/ui/motion";
 import { Sheet } from "@/components/ui/sheet";
 import { ExerciseForm } from "./exercise-form";
 import { FoodForm } from "./food-form";
@@ -50,66 +51,76 @@ export function useLog(): LogContextValue {
 }
 
 export function LogProvider({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false);
   // Kept after closing so the form stays in place while the sheet slides away.
-  const [view, setView] = useState<{
+  const [state, setState] = useState<{
+    open: boolean;
     kind: LogKind;
     meal?: MealType;
     foodTab?: "manual" | "search";
     template?: WorkoutTemplateDto;
     key: number;
+    direction: SwapDirection;
   }>({
+    open: false,
     kind: "menu",
     key: 0,
+    direction: "none",
   });
 
   const openLog = useCallback<LogContextValue["openLog"]>((kind, options) => {
-    setView((prev) => ({
+    setState((prev) => ({
+      open: true,
       kind,
       meal: options?.meal,
       foodTab: options?.foodTab,
       template: options?.template,
       key: prev.key + 1,
+      direction: prev.open ? "forward" : "none",
     }));
-    setOpen(true);
   }, []);
-  const close = useCallback(() => setOpen(false), []);
+  const close = useCallback(
+    () => setState((prev) => ({ ...prev, open: false })),
+    []
+  );
   const value = useMemo(() => ({ openLog }), [openLog]);
 
   const title =
-    view.kind === "template"
-      ? view.template
+    state.kind === "template"
+      ? state.template
         ? "Edit template"
         : "New template"
-      : TITLES[view.kind];
+      : TITLES[state.kind];
 
   return (
     <LogContext.Provider value={value}>
       {children}
-      <Sheet open={open} onClose={close} title={title}>
-        {view.key === 0 ? null : view.kind === "menu" ? (
-          <LogMenu key={view.key} onPick={openLog} onDone={close} />
-        ) : view.kind === "water" ? (
-          <WaterForm key={view.key} onDone={close} />
-        ) : view.kind === "preset" ? (
-          <PresetForm key={view.key} onDone={close} />
-        ) : view.kind === "food" ? (
-          <FoodForm
-            key={view.key}
-            meal={view.meal}
-            initialTab={view.foodTab}
-            onDone={close}
-          />
-        ) : view.kind === "exercise" ? (
-          <ExerciseForm key={view.key} template={view.template} onDone={close} />
-        ) : view.kind === "template" ? (
-          <WorkoutTemplateForm
-            key={view.key}
-            template={view.template}
-            onDone={close}
-          />
-        ) : (
-          <SleepForm key={view.key} onDone={close} />
+      <Sheet open={state.open} onClose={close} title={title}>
+        {state.key === 0 ? null : (
+          <ViewSwap
+            swapKey={state.key}
+            direction={state.direction}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            {state.kind === "menu" ? (
+              <LogMenu onPick={openLog} onDone={close} />
+            ) : state.kind === "water" ? (
+              <WaterForm onDone={close} />
+            ) : state.kind === "preset" ? (
+              <PresetForm onDone={close} />
+            ) : state.kind === "food" ? (
+              <FoodForm
+                meal={state.meal}
+                initialTab={state.foodTab}
+                onDone={close}
+              />
+            ) : state.kind === "exercise" ? (
+              <ExerciseForm template={state.template} onDone={close} />
+            ) : state.kind === "template" ? (
+              <WorkoutTemplateForm template={state.template} onDone={close} />
+            ) : (
+              <SleepForm onDone={close} />
+            )}
+          </ViewSwap>
         )}
       </Sheet>
     </LogContext.Provider>

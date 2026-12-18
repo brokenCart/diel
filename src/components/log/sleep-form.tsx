@@ -13,6 +13,7 @@ import { useDay } from "@/components/day/day-provider";
 import { withSmallUnits } from "@/components/ui/figure";
 import { Chip, FieldRow, Group, Segmented } from "@/components/ui/form";
 import { CaretDown, Star } from "@/components/ui/icons";
+import { Collapsible } from "@/components/ui/motion";
 import { DateTimeRow } from "./date-time-row";
 import { SheetForm } from "./sheet-form";
 
@@ -107,7 +108,7 @@ export function SleepForm({ onDone }: { onDone: () => void }) {
             {withSmallUnits(formatDuration(duration))}
           </p>
         ) : (
-          <p className="flex h-15 items-center justify-center text-headline font-semibold text-destructive">
+          <p className="flex h-15 animate-view-in items-center justify-center text-headline font-semibold text-destructive">
             Wake time must be after bedtime
           </p>
         )}
@@ -136,7 +137,7 @@ export function SleepForm({ onDone }: { onDone: () => void }) {
           {QUALITY_LABELS.map((label, index) => (
             <label
               key={label}
-              className="rounded-full p-2 transition-transform active:scale-90 has-focus-visible:outline-2 has-focus-visible:outline-sky-500"
+              className="rounded-full p-2 transition-transform duration-150 ease-ios active:scale-90 has-focus-visible:outline-2 has-focus-visible:outline-sky-500"
             >
               <input
                 type="radio"
@@ -151,8 +152,9 @@ export function SleepForm({ onDone }: { onDone: () => void }) {
                 weight="fill"
                 aria-hidden="true"
                 className={cn(
-                  "size-8 transition-colors",
-                  index < quality ? "text-sleep" : "text-fill"
+                  "size-8 transition duration-200 ease-ios",
+                  index < quality ? "text-sleep" : "text-fill",
+                  index + 1 === quality ? "scale-110" : "scale-100"
                 )}
               />
             </label>
@@ -190,38 +192,41 @@ export function SleepForm({ onDone }: { onDone: () => void }) {
           type="button"
           aria-expanded={showDetails}
           onClick={() => setShowDetails((v) => !v)}
-          className="flex h-12 w-full items-center justify-between px-4 text-headline"
+          className="flex h-12 w-full items-center justify-between px-4 text-headline transition-colors duration-150 hover:bg-fill/50"
         >
           Sleep stages
           <CaretDown
             weight="bold"
             aria-hidden="true"
             className={cn(
-              "size-4 text-secondary transition-transform duration-200",
+              "size-4 text-secondary transition-transform duration-200 ease-ios",
               showDetails ? "rotate-180" : ""
             )}
           />
         </button>
-        {showDetails
-          ? DETAIL_FIELDS.map((field) => (
-              <FieldRow
-                key={field.key}
-                id={`sleep-${field.key}`}
-                label={field.label}
-                unit={field.unit}
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={field.max}
-                step={1}
-                placeholder="0"
-                value={details[field.key] ?? ""}
-                onChange={(e) =>
-                  setDetails((prev) => ({ ...prev, [field.key]: e.target.value }))
-                }
-              />
-            ))
-          : null}
+        <Collapsible
+          open={showDetails}
+          contentClassName="divide-y divide-separator border-t border-separator"
+        >
+          {DETAIL_FIELDS.map((field) => (
+            <FieldRow
+              key={field.key}
+              id={`sleep-${field.key}`}
+              label={field.label}
+              unit={field.unit}
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={field.max}
+              step={1}
+              placeholder="0"
+              value={details[field.key] ?? ""}
+              onChange={(e) =>
+                setDetails((prev) => ({ ...prev, [field.key]: e.target.value }))
+              }
+            />
+          ))}
+        </Collapsible>
       </Group>
     </SheetForm>
   );

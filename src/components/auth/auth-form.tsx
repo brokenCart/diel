@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type ComponentProps, type FormEvent } from "react";
+import { useState, type CSSProperties, type ComponentProps, type FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
 import type { EnabledOAuthProviders } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { ErrorNote } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Eye, EyeSlash } from "@/components/ui/icons";
+import { Collapsible, PageTransition, VesselTransition } from "@/components/ui/motion";
 import { domainRings, Rings } from "@/components/ui/rings";
 
 const LOGO_RINGS = domainRings({ water: 0.8, food: 0.72, exercise: 0.64, sleep: 0.56 });
@@ -52,6 +53,8 @@ export function AuthForm({
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lastError, setLastError] = useState<string | null>(null);
+  if (error && error !== lastError) setLastError(error);
   const [pending, setPending] = useState<"email" | Provider | null>(null);
 
   const isRegister = mode === "register";
@@ -98,114 +101,128 @@ export function AuthForm({
   }
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center px-6 py-12">
-      <div className="w-full max-w-sm">
-        <Rings
-          rings={LOGO_RINGS}
-          size={120}
-          stroke={10.5}
-          gap={2}
-          animate
-          className="mx-auto w-28"
-        />
-        <h1 className="mt-7 text-center text-large font-bold">
-          {isRegister ? "Create your account" : "Sign in to Diel"}
-        </h1>
-        <p className="mt-1.5 text-center text-headline text-secondary">
-          Water, food, exercise, and sleep.
-        </p>
-
-        <form onSubmit={handleSubmit} className="mt-8 space-y-4">
-          {isRegister ? (
-            <AuthField
-              id="name"
-              label="Name"
-              autoComplete="name"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
+    <PageTransition>
+      <main className="flex min-h-dvh flex-col items-center justify-center px-6 py-12">
+        <div className="w-full max-w-sm">
+          <VesselTransition name="auth-logo">
+            <Rings
+              rings={LOGO_RINGS}
+              size={120}
+              stroke={10.5}
+              gap={2}
+              className="mx-auto w-28"
             />
-          ) : null}
-          <AuthField
-            id="email"
-            label="Email"
-            type="email"
-            autoComplete="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <div className="relative">
-            <AuthField
-              id="password"
-              label="Password"
-              type={showPassword ? "text" : "password"}
-              autoComplete={isRegister ? "new-password" : "current-password"}
-              required
-              minLength={8}
-              placeholder={isRegister ? "At least 8 characters" : undefined}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="pr-14"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              className="absolute bottom-1 right-1 flex size-11 items-center justify-center rounded-xl text-secondary"
-            >
-              {showPassword ? (
-                <EyeSlash weight="fill" className="size-5" aria-hidden="true" />
-              ) : (
-                <Eye weight="fill" className="size-5" aria-hidden="true" />
-              )}
-            </button>
+          </VesselTransition>
+          <div className="flow-item" style={{ "--flow-index": 0 } as CSSProperties}>
+            <h1 className="mt-7 text-center text-large font-bold">
+              {isRegister ? "Create your account" : "Sign in to Diel"}
+            </h1>
+            <p className="mt-1.5 text-center text-headline text-secondary">
+              Water, food, exercise, and sleep.
+            </p>
           </div>
 
-          {error ? <ErrorNote>{error}</ErrorNote> : null}
-
-          <Button
-            type="submit"
-            size="lg"
-            disabled={pending !== null}
-            className="mt-2 w-full"
+          <form
+            onSubmit={handleSubmit}
+            className="flow-item mt-8 space-y-4"
+            style={{ "--flow-index": 1 } as CSSProperties}
           >
-            {pending === "email"
-              ? isRegister
-                ? "Creating account"
-                : "Signing in"
-              : submitLabel}
-          </Button>
-        </form>
-
-        {providers.length > 0 ? (
-          <div className="mt-3 grid gap-3">
-            {providers.map((provider) => (
-              <Button
-                key={provider}
-                variant="quiet"
-                size="lg"
-                disabled={pending !== null}
-                onClick={() => handleSocial(provider)}
+            {isRegister ? (
+              <AuthField
+                id="name"
+                label="Name"
+                autoComplete="name"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            ) : null}
+            <AuthField
+              id="email"
+              label="Email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            <div className="relative">
+              <AuthField
+                id="password"
+                label="Password"
+                type={showPassword ? "text" : "password"}
+                autoComplete={isRegister ? "new-password" : "current-password"}
+                required
+                minLength={8}
+                placeholder={isRegister ? "At least 8 characters" : undefined}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="pr-14"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute bottom-1 right-1 flex size-11 items-center justify-center rounded-xl text-secondary transition duration-150 ease-ios hover:text-label active:scale-90"
               >
-                {pending === provider
-                  ? "Redirecting"
-                  : `Continue with ${PROVIDER_LABELS[provider]}`}
-              </Button>
-            ))}
-          </div>
-        ) : null}
+                {showPassword ? (
+                  <EyeSlash weight="fill" className="size-5" aria-hidden="true" />
+                ) : (
+                  <Eye weight="fill" className="size-5" aria-hidden="true" />
+                )}
+              </button>
+            </div>
 
-        <p className="mt-7 text-center text-sub text-secondary">
-          {isRegister ? "Already have an account? " : "No account? "}
-          <Link
-            href={isRegister ? "/login" : "/register"}
-            className="rounded font-semibold text-label underline-offset-4 hover:underline"
+            <Collapsible open={Boolean(error)}>
+              {lastError ? <ErrorNote>{lastError}</ErrorNote> : null}
+            </Collapsible>
+
+            <Button
+              type="submit"
+              size="lg"
+              disabled={pending !== null}
+              className="mt-2 w-full"
+            >
+              {pending === "email"
+                ? isRegister
+                  ? "Creating account"
+                  : "Signing in"
+                : submitLabel}
+            </Button>
+          </form>
+
+          {providers.length > 0 ? (
+            <div className="mt-3 grid gap-3">
+              {providers.map((provider) => (
+                <Button
+                  key={provider}
+                  variant="quiet"
+                  size="lg"
+                  disabled={pending !== null}
+                  onClick={() => handleSocial(provider)}
+                >
+                  {pending === provider
+                    ? "Redirecting"
+                    : `Continue with ${PROVIDER_LABELS[provider]}`}
+                </Button>
+              ))}
+            </div>
+          ) : null}
+
+          <p
+            className="flow-item mt-7 text-center text-sub text-secondary"
+            style={{ "--flow-index": 2 } as CSSProperties}
           >
-            {isRegister ? "Sign in" : "Create one"}
-          </Link>
-        </p>
-      </div>
-    </main>
+            {isRegister ? "Already have an account? " : "No account? "}
+            <Link
+              href={isRegister ? "/login" : "/register"}
+              className="rounded font-semibold text-label underline-offset-4 hover:underline"
+            >
+              {isRegister ? "Sign in" : "Create one"}
+            </Link>
+          </p>
+        </div>
+      </main>
+    </PageTransition>
   );
 }

@@ -49,7 +49,7 @@ export function FieldRow({
   return (
     <label
       htmlFor={id}
-      className="flex min-h-12 cursor-text items-center gap-3 px-4 focus-within:bg-fill"
+      className="flex min-h-12 cursor-text items-center gap-3 px-4 transition-colors duration-150 focus-within:bg-fill"
     >
       <span className="shrink-0 text-headline">{label}</span>
       <input
@@ -155,8 +155,8 @@ export function Segmented<T extends string>({
             onClick={() => onChange(option.value)}
             onKeyDown={(e) => handleKeyDown(e, index)}
             className={cn(
-              "relative h-9 truncate rounded-full px-1 text-sub transition-colors",
-              active ? "font-semibold text-label" : "font-medium text-secondary"
+              "relative h-9 truncate rounded-full px-1 text-sub transition-colors duration-150",
+              active ? "font-semibold text-label" : "font-medium text-secondary hover:text-label"
             )}
           >
             {option.label}
@@ -227,7 +227,7 @@ export function Chip({
       type="button"
       aria-pressed={selected}
       className={cn(
-        "flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sub transition-[background-color,color,transform] duration-150 active:scale-95",
+        "flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sub transition duration-150 ease-ios hover:opacity-90 active:scale-[var(--motion-scale-press)]",
         selected
           ? "bg-label font-semibold text-inverse"
           : "bg-group font-medium text-label",

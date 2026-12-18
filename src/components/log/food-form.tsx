@@ -14,6 +14,7 @@ import {
   SwitchRow,
 } from "@/components/ui/form";
 import { cn } from "@/lib/utils";
+import { Collapsible, ViewSwap } from "@/components/ui/motion";
 import { NutritionSearch } from "./nutrition-search";
 import { SheetForm } from "./sheet-form";
 
@@ -59,6 +60,8 @@ export function FoodForm({
   const { createLog, logTimestamp } = useDay();
   const [tab, setTab] = useState<"manual" | "search">(initialTab);
   const [selectedBase, setSelectedBase] = useState<NutritionItemDto | null>(null);
+  const [lastBase, setLastBase] = useState<NutritionItemDto | null>(null);
+  if (selectedBase && selectedBase !== lastBase) setLastBase(selectedBase);
   const [servings, setServings] = useState("1");
 
   const [name, setName] = useState("");
@@ -143,148 +146,156 @@ export function FoodForm({
         />
       }
     >
-      {tab === "search" ? (
-        <NutritionSearch onSelect={handleSelectFood} />
-      ) : (
-        <>
-          {selectedBase ? (
-            <div className="space-y-3 rounded-2xl bg-group p-3.5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sub font-semibold">
-                    {selectedBase.servingLabel ??
-                      `${selectedBase.servingSize} ${selectedBase.servingUnit}`}
-                  </p>
-                  <p className="text-foot text-secondary">
-                    {selectedBase.source === "openfoodfacts"
-                      ? "Open Food Facts"
-                      : "USDA FoodData Central"}
-                  </p>
+      <ViewSwap
+        swapKey={tab}
+        direction={tab === "search" ? "forward" : "back"}
+        className="space-y-6"
+      >
+        {tab === "search" ? (
+          <NutritionSearch onSelect={handleSelectFood} />
+        ) : (
+          <>
+            <Collapsible open={Boolean(selectedBase)}>
+              {lastBase ? (
+                <div className="space-y-3 rounded-2xl bg-group p-3.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sub font-semibold">
+                        {lastBase.servingLabel ??
+                          `${lastBase.servingSize} ${lastBase.servingUnit}`}
+                      </p>
+                      <p className="text-foot text-secondary">
+                        {lastBase.source === "openfoodfacts"
+                          ? "Open Food Facts"
+                          : "USDA FoodData Central"}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={clearSelectedFood}
+                      className="shrink-0 rounded-full bg-fill px-3 py-1 text-foot font-semibold text-secondary transition duration-150 ease-ios hover:text-label active:scale-95"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {SERVING_PRESETS.map((preset) => (
+                      <Chip
+                        key={preset}
+                        selected={Number(servings) === preset}
+                        onClick={() => applyServingCount(lastBase, String(preset))}
+                        className="h-9 px-3 text-foot"
+                      >
+                        {preset}×
+                      </Chip>
+                    ))}
+                    <label className="ml-auto flex h-9 cursor-text items-center gap-1.5 rounded-full bg-fill px-3">
+                      <span className="text-foot text-secondary">Servings</span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min={0.1}
+                        max={100}
+                        step="any"
+                        aria-label="Servings"
+                        value={servings}
+                        onChange={(e) => applyServingCount(lastBase, e.target.value)}
+                        className="w-14 bg-transparent text-right text-sub font-semibold tabular-nums outline-none"
+                      />
+                    </label>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={clearSelectedFood}
-                  className="shrink-0 rounded-full bg-fill px-3 py-1 text-foot font-semibold text-secondary"
-                >
-                  Clear
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {SERVING_PRESETS.map((preset) => (
-                  <Chip
-                    key={preset}
-                    selected={Number(servings) === preset}
-                    onClick={() => applyServingCount(selectedBase, String(preset))}
-                    className="h-9 px-3 text-foot"
-                  >
-                    {preset}×
-                  </Chip>
-                ))}
-                <label className="ml-auto flex h-9 cursor-text items-center gap-1.5 rounded-full bg-fill px-3">
-                  <span className="text-foot text-secondary">Servings</span>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    min={0.1}
-                    max={100}
-                    step="any"
-                    aria-label="Servings"
-                    value={servings}
-                    onChange={(e) => applyServingCount(selectedBase, e.target.value)}
-                    className="w-14 bg-transparent text-right text-sub font-semibold tabular-nums outline-none"
-                  />
-                </label>
-              </div>
-            </div>
-          ) : null}
+              ) : null}
+            </Collapsible>
 
-          <div className="pt-2">
-            <HeroNumberInput
-              id="meal-calories"
-              label="Calories"
-              unit="kcal"
-              placeholder="0"
-              value={calories}
-              onChange={setCalories}
-              className="text-food"
+            <div className="pt-2">
+              <HeroNumberInput
+                id="meal-calories"
+                label="Calories"
+                unit="kcal"
+                placeholder="0"
+                value={calories}
+                onChange={setCalories}
+                className="text-food"
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {MACROS.map((macro) => (
+                <label
+                  key={macro.key}
+                  htmlFor={`meal-${macro.key}`}
+                  className="cursor-text rounded-2xl bg-group px-3.5 py-3 transition-colors duration-150 focus-within:bg-fill"
+                >
+                  <span className={cn("block text-foot font-semibold", macro.className)}>
+                    {macro.label}
+                  </span>
+                  <span className="flex items-baseline gap-1">
+                    <input
+                      id={`meal-${macro.key}`}
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      max={2000}
+                      step="any"
+                      placeholder="0"
+                      value={macros[macro.key]}
+                      onChange={(e) =>
+                        setMacros((prev) => ({ ...prev, [macro.key]: e.target.value }))
+                      }
+                      className="w-full min-w-0 bg-transparent text-title font-bold tabular-nums outline-none placeholder:text-secondary"
+                    />
+                    <span className="text-sub text-secondary">g</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <Segmented
+              ariaLabel="Meal"
+              options={MEAL_OPTIONS}
+              value={mealType}
+              onChange={setMealType}
             />
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            {MACROS.map((macro) => (
-              <label
-                key={macro.key}
-                htmlFor={`meal-${macro.key}`}
-                className="cursor-text rounded-2xl bg-group px-3.5 py-3"
-              >
-                <span className={cn("block text-foot font-semibold", macro.className)}>
-                  {macro.label}
-                </span>
-                <span className="flex items-baseline gap-1">
-                  <input
-                    id={`meal-${macro.key}`}
-                    type="number"
-                    inputMode="decimal"
-                    min={0}
-                    max={2000}
-                    step="any"
-                    placeholder="0"
-                    value={macros[macro.key]}
-                    onChange={(e) =>
-                      setMacros((prev) => ({ ...prev, [macro.key]: e.target.value }))
-                    }
-                    className="w-full min-w-0 bg-transparent text-title font-bold tabular-nums outline-none placeholder:text-secondary"
-                  />
-                  <span className="text-sub text-secondary">g</span>
-                </span>
-              </label>
-            ))}
-          </div>
-          <Segmented
-            ariaLabel="Meal"
-            options={MEAL_OPTIONS}
-            value={mealType}
-            onChange={setMealType}
-          />
-          <Group>
-            <FieldRow
-              id="meal-name"
-              label="Name"
-              placeholder="Chicken rice bowl"
-              required
-              pattern=".*\S.*"
-              maxLength={120}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <FieldRow
-              id="meal-fiber"
-              label="Fiber"
-              unit="g"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              max={500}
-              step="any"
-              placeholder="0"
-              value={fiberG}
-              onChange={(e) => setFiberG(e.target.value)}
-            />
-            <FieldRow
-              id="meal-note"
-              label="Note"
-              placeholder="Optional"
-              maxLength={500}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
-            <SwitchRow
-              label="Save to favorites"
-              checked={saveAsFavorite}
-              onChange={setSaveAsFavorite}
-            />
-          </Group>
-        </>
-      )}
+            <Group>
+              <FieldRow
+                id="meal-name"
+                label="Name"
+                placeholder="Chicken rice bowl"
+                required
+                pattern=".*\S.*"
+                maxLength={120}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+              <FieldRow
+                id="meal-fiber"
+                label="Fiber"
+                unit="g"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                max={500}
+                step="any"
+                placeholder="0"
+                value={fiberG}
+                onChange={(e) => setFiberG(e.target.value)}
+              />
+              <FieldRow
+                id="meal-note"
+                label="Note"
+                placeholder="Optional"
+                maxLength={500}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+              <SwitchRow
+                label="Save to favorites"
+                checked={saveAsFavorite}
+                onChange={setSaveAsFavorite}
+              />
+            </Group>
+          </>
+        )}
+      </ViewSwap>
     </SheetForm>
   );
 }

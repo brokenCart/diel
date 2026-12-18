@@ -147,46 +147,53 @@ export function TrendChart({
             />
           ) : null}
 
-          {values.map((day, index) => {
-            const x = padX + index * slot + (slot - barWidth) / 2;
-            const ratio = Math.max(0, Math.min(1, day.value / maxVal));
-            const rawBarHeight = ratio * plotHeight;
-            const barHeight = day.value === 0 ? 3 : Math.max(4, rawBarHeight);
-            const y = padTop + plotHeight - barHeight;
-            const isSelected = selectedIndex === index;
+          <g key={`${ariaLabel}-${count}-${values[0]?.date ?? ""}`}>
+            {values.map((day, index) => {
+              const x = padX + index * slot + (slot - barWidth) / 2;
+              const ratio = Math.max(0, Math.min(1, day.value / maxVal));
+              const rawBarHeight = ratio * plotHeight;
+              const barHeight = day.value === 0 ? 3 : Math.max(4, rawBarHeight);
+              const y = padTop + plotHeight - barHeight;
+              const isSelected = selectedIndex === index;
 
-            return (
-              <g key={day.date}>
-                <rect
-                  x={x}
-                  y={y}
-                  width={barWidth}
-                  height={barHeight}
-                  rx={radius}
-                  className={cn(
-                    "transition-opacity duration-150",
-                    day.value === 0
-                      ? "fill-zinc-400/25 dark:fill-zinc-600/35"
-                      : isSelected
-                        ? fillSolid[domain]
-                        : selectedIndex === null
+              return (
+                <g key={day.date}>
+                  <rect
+                    x={x}
+                    y={y}
+                    width={barWidth}
+                    height={barHeight}
+                    rx={radius}
+                    style={{
+                      transformBox: "fill-box",
+                      transformOrigin: "center bottom",
+                      animationDelay: `calc(${((index / Math.max(1, count - 1)) * 5).toFixed(2)} * var(--motion-stagger))`,
+                    }}
+                    className={cn(
+                      "animate-bar-rise transition-[opacity,fill] duration-150 ease-out",
+                      day.value === 0
+                        ? "fill-zinc-400/25 dark:fill-zinc-600/35"
+                        : isSelected
                           ? fillSolid[domain]
-                          : fillFaint[domain]
-                  )}
-                />
-                <rect
-                  x={padX + index * slot}
-                  y={0}
-                  width={slot}
-                  height={height}
-                  fill="transparent"
-                  className="cursor-pointer"
-                  onMouseEnter={() => onSelect(index)}
-                  onClick={() => onSelect(isSelected ? null : index)}
-                />
-              </g>
-            );
-          })}
+                          : selectedIndex === null
+                            ? fillSolid[domain]
+                            : fillFaint[domain]
+                    )}
+                  />
+                  <rect
+                    x={padX + index * slot}
+                    y={0}
+                    width={slot}
+                    height={height}
+                    fill="transparent"
+                    className="cursor-pointer"
+                    onMouseEnter={() => onSelect(index)}
+                    onClick={() => onSelect(isSelected ? null : index)}
+                  />
+                </g>
+              );
+            })}
+          </g>
         </svg>
       </div>
 

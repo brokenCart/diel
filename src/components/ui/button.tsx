@@ -22,7 +22,7 @@ export function buttonClasses({
   className?: string;
 } = {}) {
   return cn(
-    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold transition-[transform,opacity] duration-150 active:scale-[0.97] disabled:opacity-40 disabled:active:scale-100",
+    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold transition duration-150 ease-ios hover:opacity-90 active:scale-[var(--motion-scale-press)] disabled:opacity-40 disabled:hover:opacity-40 disabled:active:scale-100",
     variants[variant],
     sizes[size],
     className

@@ -18,6 +18,7 @@ import {
   type Domain,
   type Icon,
 } from "@/components/ui/icons";
+import { SlidingIndicator } from "@/components/ui/motion";
 import { Toast } from "./toast";
 
 interface NavItem {
@@ -57,13 +58,28 @@ function domainOf(pathname: string): Domain | undefined {
 function Sidebar({ user, pathname }: { user: ShellUser; pathname: string }) {
   const { openLog } = useLog();
   const settingsActive = pathname.startsWith("/settings");
+  const activeIndex = SIDEBAR_ITEMS.findIndex((item) => isActive(item.href, pathname));
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col px-4 pb-5 pt-7 md:flex">
-      <Link href="/" className="mb-7 flex items-center gap-2.5 self-start rounded-xl px-2">
+    <aside
+      style={{ viewTransitionName: "app-sidebar" }}
+      className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col px-4 pb-5 pt-7 md:flex"
+    >
+      <Link
+        href="/"
+        className="mb-7 flex items-center gap-2.5 self-start rounded-xl px-2 transition-transform duration-150 ease-ios active:scale-[0.98]"
+      >
         <BrandMark size="sm" />
         <span className="text-title font-bold">Diel</span>
       </Link>
-      <nav aria-label="Primary" className="space-y-1">
+      <nav aria-label="Primary" className="relative flex flex-col gap-1">
+        <SlidingIndicator
+          orientation="vertical"
+          count={SIDEBAR_ITEMS.length}
+          index={activeIndex}
+          itemSizeRem={3}
+          gapRem={0.25}
+          className="inset-x-0 top-0 rounded-2xl bg-surface"
+        />
         {SIDEBAR_ITEMS.map(({ href, label, icon: Glyph, solid }) => {
           const active = isActive(href, pathname);
           return (
@@ -72,14 +88,14 @@ function Sidebar({ user, pathname }: { user: ShellUser; pathname: string }) {
               href={href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "flex h-12 items-center gap-3 rounded-2xl px-2.5 text-headline transition-colors",
-                active ? "bg-surface font-semibold" : "font-medium hover:bg-fill"
+                "group relative z-10 flex h-12 items-center gap-3 rounded-2xl px-2.5 text-headline transition duration-150 ease-ios active:scale-[0.98]",
+                active ? "font-semibold" : "font-medium hover:bg-fill/70"
               )}
             >
               <span
                 aria-hidden="true"
                 className={cn(
-                  "flex size-7 items-center justify-center rounded-lg",
+                  "flex size-7 items-center justify-center rounded-lg transition-transform duration-200 ease-ios group-hover:scale-105 group-active:scale-95",
                   solid,
                   href === "/" || href === "/trends" ? "text-inverse" : "text-white"
                 )}
@@ -103,8 +119,8 @@ function Sidebar({ user, pathname }: { user: ShellUser; pathname: string }) {
         href="/settings"
         aria-current={settingsActive ? "page" : undefined}
         className={cn(
-          "mt-auto flex items-center gap-3 rounded-2xl p-2.5 transition-colors",
-          settingsActive ? "bg-surface" : "hover:bg-fill"
+          "mt-auto flex items-center gap-3 rounded-2xl p-2.5 transition duration-150 ease-ios active:scale-[0.98]",
+          settingsActive ? "bg-surface" : "hover:bg-fill/70"
         )}
       >
         <Avatar name={user.name || user.email} className="size-9" />
@@ -119,13 +135,24 @@ function Sidebar({ user, pathname }: { user: ShellUser; pathname: string }) {
 
 function TabBar({ pathname }: { pathname: string }) {
   const { openLog } = useLog();
+  const activeIndex = NAV_ITEMS.findIndex((item) => isActive(item.href, pathname));
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 bg-linear-to-t from-canvas from-25% to-canvas/0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-10 md:hidden">
+    <div
+      style={{ viewTransitionName: "app-tabbar" }}
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 bg-linear-to-t from-canvas from-25% to-canvas/0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-10 md:hidden"
+    >
       <div className="pointer-events-auto mx-auto flex max-w-md items-center gap-2.5">
         <nav
           aria-label="Primary"
-          className="grid h-16 min-w-0 flex-1 grid-cols-5 rounded-full bg-surface p-1.5 shadow-[0_8px_28px_-6px_rgba(0,0,0,0.18)] dark:bg-group"
+          className="relative grid h-16 min-w-0 flex-1 grid-cols-5 rounded-full bg-surface p-1.5 shadow-[0_8px_28px_-6px_rgba(0,0,0,0.18)] dark:bg-group"
         >
+          <SlidingIndicator
+            count={NAV_ITEMS.length}
+            index={activeIndex}
+            insetClassName="inset-y-1.5 left-1.5"
+            paddingRem={0.375}
+            className="rounded-full bg-fill"
+          />
           {NAV_ITEMS.map(({ href, label, icon: Glyph, text }) => {
             const active = isActive(href, pathname);
             return (
@@ -135,11 +162,18 @@ function TabBar({ pathname }: { pathname: string }) {
                 aria-label={label}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-full transition-colors",
-                  active ? cn("bg-fill", text) : "text-secondary"
+                  "group relative z-10 flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-full transition-colors duration-200",
+                  active ? text : "text-secondary hover:text-label"
                 )}
               >
-                <Glyph weight="fill" className="size-6" aria-hidden="true" />
+                <Glyph
+                  weight="fill"
+                  className={cn(
+                    "size-6 transition-transform duration-200 ease-ios group-active:scale-90",
+                    active ? "scale-105" : "scale-100"
+                  )}
+                  aria-hidden="true"
+                />
                 <span className="text-[0.625rem] font-semibold leading-3 max-[359px]:hidden">
                   {label}
                 </span>
@@ -151,7 +185,7 @@ function TabBar({ pathname }: { pathname: string }) {
           type="button"
           onClick={() => openLog(domainOf(pathname) ?? "menu")}
           aria-label="Log"
-          className="flex size-16 shrink-0 items-center justify-center rounded-full bg-label text-inverse shadow-[0_8px_28px_-6px_rgba(0,0,0,0.3)] transition-transform duration-150 active:scale-90"
+          className="flex size-16 shrink-0 items-center justify-center rounded-full bg-label text-inverse shadow-[0_8px_28px_-6px_rgba(0,0,0,0.3)] transition duration-150 ease-ios hover:opacity-90 active:scale-90"
         >
           <Plus weight="bold" className="size-7" aria-hidden="true" />
         </button>

@@ -23,6 +23,7 @@ import {
   Minus,
   Plus,
 } from "@/components/ui/icons";
+import { FlowItem, VesselTransition } from "@/components/ui/motion";
 import { ratioOf, Rings } from "@/components/ui/rings";
 import { MacroRing, macroStats } from "./macros";
 
@@ -30,39 +31,41 @@ function CaloriesHero({ data }: { data: DashboardResponseDto }) {
   const { food } = data.summary;
   const left = food.calorieGoalKcal - food.totalCalories;
   return (
-    <section
-      aria-label="Calories"
-      className="flex flex-col items-center justify-center gap-5 rounded-card bg-surface p-6"
-    >
-      <Rings
-        size={240}
-        stroke={20}
-        animate
-        className="w-60"
-        rings={[
-          {
-            id: "food",
-            ratio: ratioOf(food.totalCalories, food.calorieGoalKcal),
-            className: "text-emerald-500",
-          },
-        ]}
+    <VesselTransition name="vessel-food">
+      <section
+        aria-label="Calories"
+        className="flex flex-col items-center justify-center gap-5 rounded-card bg-surface p-6"
       >
-        <Fire weight="fill" className="mb-1 size-7 text-food" aria-hidden="true" />
-        <p className="text-[3.25rem] font-bold leading-none tracking-[-0.04em]">
-          <Figure value={Math.abs(left)} format={(v) => formatNumber(Math.round(v))} />
-        </p>
-        <p className="mt-1.5 text-sub font-medium text-secondary">
-          {left < 0 ? "Calories over" : "Calories left"}
-        </p>
-      </Rings>
-      <div className="flex flex-wrap items-center justify-center gap-3">
-        <p className="text-sub font-medium tabular-nums text-secondary">
-          {formatNumber(food.totalCalories)} of {formatNumber(food.calorieGoalKcal)} kcal
-          eaten
-        </p>
-        <Streak days={data.streaks.food} />
-      </div>
-    </section>
+        <Rings
+          size={240}
+          stroke={20}
+          animate
+          className="w-60"
+          rings={[
+            {
+              id: "food",
+              ratio: ratioOf(food.totalCalories, food.calorieGoalKcal),
+              className: "text-emerald-500",
+            },
+          ]}
+        >
+          <Fire weight="fill" className="mb-1 size-7 text-food" aria-hidden="true" />
+          <p className="text-[3.25rem] font-bold leading-none tracking-[-0.04em]">
+            <Figure value={Math.abs(left)} format={(v) => formatNumber(Math.round(v))} />
+          </p>
+          <p className="mt-1.5 text-sub font-medium text-secondary">
+            {left < 0 ? "Calories over" : "Calories left"}
+          </p>
+        </Rings>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <p className="text-sub font-medium tabular-nums text-secondary">
+            {formatNumber(food.totalCalories)} of {formatNumber(food.calorieGoalKcal)} kcal
+            eaten
+          </p>
+          <Streak days={data.streaks.food} />
+        </div>
+      </section>
+    </VesselTransition>
   );
 }
 
@@ -110,7 +113,7 @@ function Favorites({ favorites }: { favorites: FavoriteMealDto[] }) {
         <button
           type="button"
           onClick={() => setEditing((v) => !v)}
-          className="-mr-2 rounded-full px-3 py-1.5 text-sub font-semibold text-secondary"
+          className="-mr-2 rounded-full px-3 py-1.5 text-sub font-semibold text-secondary transition duration-150 ease-ios hover:text-label active:scale-95"
         >
           {editing ? "Done" : "Edit"}
         </button>
@@ -123,16 +126,20 @@ function Favorites({ favorites }: { favorites: FavoriteMealDto[] }) {
               disabled={busy}
               onClick={() => (editing ? removeFavorite(meal) : logFavorite(meal))}
               aria-label={`${editing ? "Remove" : "Log"} ${meal.name}, ${formatNumber(meal.calories)} kcal`}
-              className="flex h-full w-full flex-col justify-between gap-4 rounded-card bg-surface p-4 max-[359px]:p-3 text-left transition-transform duration-150 active:scale-[0.97]"
+              className="card-interactive group flex h-full w-full flex-col justify-between gap-4 rounded-card bg-surface p-4 max-[359px]:p-3 text-left hover:opacity-95 active:scale-[var(--motion-scale-press)]"
             >
               <span className="flex w-full items-start justify-between">
-                <IconTile domain="food" icon={MEAL_ICONS[meal.mealType]} />
+                <IconTile
+                  domain="food"
+                  icon={MEAL_ICONS[meal.mealType]}
+                  className="transition-transform duration-200 ease-ios group-hover:scale-105"
+                />
                 <span
                   aria-hidden="true"
                   className={
                     editing
-                      ? "flex size-7 items-center justify-center rounded-full bg-red-500 text-white"
-                      : "flex size-7 items-center justify-center rounded-full bg-fill"
+                      ? "flex size-7 items-center justify-center rounded-full bg-red-500 text-white transition duration-200 ease-ios"
+                      : "flex size-7 items-center justify-center rounded-full bg-fill transition duration-200 ease-ios"
                   }
                 >
                   {editing ? (
@@ -172,20 +179,24 @@ export function FoodScreen() {
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
               <CaloriesHero data={data} />
               <div className="flex flex-col gap-3 lg:gap-4">
-                <MacroTiles data={data} />
-                <WeekBars
-                  domain="food"
-                  className="flex-1"
-                  values={data.week.map((day) => ({
-                    date: day.date,
-                    value: day.calories,
-                  }))}
-                  goal={data.summary.food.calorieGoalKcal}
-                  format={(v) => `${formatNumber(Math.round(v))} kcal`}
-                />
+                <FlowItem index={2}>
+                  <MacroTiles data={data} />
+                </FlowItem>
+                <FlowItem index={3} className="flex flex-1 flex-col">
+                  <WeekBars
+                    domain="food"
+                    className="flex-1"
+                    values={data.week.map((day) => ({
+                      date: day.date,
+                      value: day.calories,
+                    }))}
+                    goal={data.summary.food.calorieGoalKcal}
+                    format={(v) => `${formatNumber(Math.round(v))} kcal`}
+                  />
+                </FlowItem>
               </div>
             </div>
-            <div className="flex flex-wrap gap-2.5">
+            <FlowItem index={4} className="flex flex-wrap gap-2.5">
               <Button
                 variant="quiet"
                 onClick={() => openLog("food", { foodTab: "search" })}
@@ -197,18 +208,27 @@ export function FoodScreen() {
                 <Plus weight="bold" className="size-4" aria-hidden="true" />
                 Log meal
               </Button>
-            </div>
-            {favorites.length > 0 ? <Favorites favorites={favorites} /> : null}
+            </FlowItem>
+            {favorites.length > 0 ? (
+              <FlowItem index={4}>
+                <Favorites favorites={favorites} />
+              </FlowItem>
+            ) : null}
             {meals.length === 0 ? (
-              <EntryList
-                title="Meals"
-                entries={[]}
-                emptyText="No meals logged"
-                addLabel="Log meal"
-                onAdd={() => openLog("food")}
-              />
+              <FlowItem index={5}>
+                <EntryList
+                  title="Meals"
+                  entries={[]}
+                  emptyText="No meals logged"
+                  addLabel="Log meal"
+                  onAdd={() => openLog("food")}
+                />
+              </FlowItem>
             ) : (
-              <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2 lg:gap-x-4">
+              <FlowItem
+                index={5}
+                className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2 lg:gap-x-4"
+              >
                 {meals.map(({ meal, entries }) => (
                   <EntryList
                     key={meal}
@@ -222,7 +242,7 @@ export function FoodScreen() {
                     onAdd={() => openLog("food", { meal })}
                   />
                 ))}
-              </div>
+              </FlowItem>
             )}
           </div>
         );

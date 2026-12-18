@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { formatRelativeDay } from "@/lib/health/dates";
+import { cn } from "@/lib/utils";
 import { Calendar } from "@/components/ui/calendar";
 import { CalendarBlank, ChartLineUp } from "@/components/ui/icons";
 import { Sheet } from "@/components/ui/sheet";
@@ -51,11 +52,20 @@ export function ScreenHeader({ title }: { title?: string }) {
       : formatDate(dateStr, { weekday: "long" });
 
   return (
-    <header className="flex items-center justify-between gap-4">
+    <header
+      className="flow-item flex items-center justify-between gap-4"
+      style={{ "--flow-index": 0 } as CSSProperties}
+    >
       <div className="min-w-0">
         <h1 className="truncate text-large font-bold">{title ?? day}</h1>
         {/* The date depends on the viewer's clock, so it waits for client data. */}
-        <p className="min-h-5 truncate text-sub font-medium text-secondary">
+        <p
+          key={data ? dateStr : "empty"}
+          className={cn(
+            "min-h-5 truncate text-sub font-medium text-secondary",
+            data ? "animate-view-in" : ""
+          )}
+        >
           {data ? subtitle : ""}
         </p>
       </div>
@@ -64,7 +74,7 @@ export function ScreenHeader({ title }: { title?: string }) {
           <button
             type="button"
             onClick={() => setDate(todayStr)}
-            className="h-10 rounded-full bg-surface px-4 text-sub font-semibold transition-transform active:scale-95"
+            className="h-10 animate-pill-in rounded-full bg-surface px-4 text-sub font-semibold transition duration-150 ease-ios hover:bg-surface/80 active:scale-95"
           >
             Today
           </button>
@@ -74,18 +84,22 @@ export function ScreenHeader({ title }: { title?: string }) {
           onClick={openCalendar}
           aria-label="Pick a date"
           aria-haspopup="dialog"
-          className="flex size-10 items-center justify-center rounded-full bg-surface transition-transform active:scale-90"
+          className="flex size-10 items-center justify-center rounded-full bg-surface transition duration-150 ease-ios hover:bg-surface/80 active:scale-90"
         >
           <CalendarBlank weight="bold" className="size-5" aria-hidden="true" />
         </button>
         <Link
           href="/trends"
           aria-label="Trends"
-          className="flex size-10 items-center justify-center rounded-full bg-surface transition-transform active:scale-90 md:hidden"
+          className="flex size-10 items-center justify-center rounded-full bg-surface transition duration-150 ease-ios hover:bg-surface/80 active:scale-90 md:hidden"
         >
           <ChartLineUp weight="bold" className="size-5" aria-hidden="true" />
         </Link>
-        <Link href="/settings" aria-label="Settings" className="rounded-full md:hidden">
+        <Link
+          href="/settings"
+          aria-label="Settings"
+          className="rounded-full transition duration-150 ease-ios active:scale-95 md:hidden"
+        >
           <Avatar name={user.name || user.email} />
         </Link>
       </div>

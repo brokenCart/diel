@@ -57,6 +57,7 @@ export function MacroRing({
     <Rings
       size={48}
       stroke={5}
+      animate
       className={className}
       rings={[{ id: macro.id, ratio: macro.ratio, className: macro.ring }]}
     >

@@ -19,6 +19,7 @@ import { useLog } from "@/components/log/log-provider";
 import { useQuickLog } from "@/components/log/use-quick-log";
 import { Figure } from "@/components/ui/figure";
 import { BEVERAGE_ICONS, Fire, IconTile, Minus, Plus } from "@/components/ui/icons";
+import { FlowItem, VesselTransition } from "@/components/ui/motion";
 import { ratioOf } from "@/components/ui/rings";
 import { Tank } from "./tank";
 
@@ -28,33 +29,35 @@ function WaterHero({ data }: { data: DashboardResponseDto }) {
   const ratio = ratioOf(water.effectiveMl, water.effectiveGoalMl);
   const left = water.effectiveGoalMl - water.effectiveMl;
   return (
-    <Tank ratio={ratio} className="flex min-h-72 flex-col p-6 sm:min-h-80">
-      <div className="flex items-start justify-between gap-4">
-        <p className="text-headline font-semibold">
-          {left > 0 ? `${formatVolume(left, unitSystem)} left` : "Goal met"}
-        </p>
-        {data.streaks.water >= 2 ? (
-          <p className="flex items-center gap-1 text-sub font-semibold tabular-nums">
-            <Fire weight="fill" className="size-4.5" aria-hidden="true" />
-            {data.streaks.water} days
+    <VesselTransition name="vessel-water">
+      <Tank ratio={ratio} className="flex min-h-72 flex-col p-6 sm:min-h-80">
+        <div className="flex items-start justify-between gap-4">
+          <p className="text-headline font-semibold">
+            {left > 0 ? `${formatVolume(left, unitSystem)} left` : "Goal met"}
           </p>
-        ) : null}
-      </div>
-      <div className="mt-auto">
-        <p className="text-hero font-bold">
-          <Figure
-            value={displayVolumeValue(water.effectiveMl, unitSystem)}
-            format={(v) => `${formatNumber(Math.round(v))} ${volumeUnit(unitSystem)}`}
-          />
-        </p>
-        <p className="mt-1 text-sub font-medium tabular-nums">
-          of {formatVolume(water.effectiveGoalMl, unitSystem)}
-          {water.exerciseBonusMl > 0
-            ? `, ${formatVolume(water.exerciseBonusMl, unitSystem)} added for exercise`
-            : ""}
-        </p>
-      </div>
-    </Tank>
+          {data.streaks.water >= 2 ? (
+            <p className="flex animate-pill-in items-center gap-1 text-sub font-semibold tabular-nums">
+              <Fire weight="fill" className="size-4.5" aria-hidden="true" />
+              {data.streaks.water} days
+            </p>
+          ) : null}
+        </div>
+        <div className="mt-auto">
+          <p className="text-hero font-bold">
+            <Figure
+              value={displayVolumeValue(water.effectiveMl, unitSystem)}
+              format={(v) => `${formatNumber(Math.round(v))} ${volumeUnit(unitSystem)}`}
+            />
+          </p>
+          <p className="mt-1 text-sub font-medium tabular-nums">
+            of {formatVolume(water.effectiveGoalMl, unitSystem)}
+            {water.exerciseBonusMl > 0
+              ? `, ${formatVolume(water.exerciseBonusMl, unitSystem)} added for exercise`
+              : ""}
+          </p>
+        </div>
+      </Tank>
+    </VesselTransition>
   );
 }
 
@@ -79,7 +82,7 @@ function Presets({ presets }: { presets: WaterPresetDto[] }) {
   }
 
   const tile =
-    "relative flex min-h-28 w-full flex-col items-start justify-between gap-3 rounded-card bg-surface p-4 text-left transition-transform duration-150 active:scale-[0.97]";
+    "card-interactive group relative flex min-h-28 w-full flex-col items-start justify-between gap-3 rounded-card bg-surface p-4 text-left hover:opacity-95 active:scale-[var(--motion-scale-press)]";
 
   return (
     <section>
@@ -89,7 +92,7 @@ function Presets({ presets }: { presets: WaterPresetDto[] }) {
           <button
             type="button"
             onClick={() => setEditing((v) => !v)}
-            className="-mr-2 rounded-full px-3 py-1.5 text-sub font-semibold text-secondary"
+            className="-mr-2 rounded-full px-3 py-1.5 text-sub font-semibold text-secondary transition duration-150 ease-ios hover:text-label active:scale-95"
           >
             {isEditing ? "Done" : "Edit"}
           </button>
@@ -106,11 +109,15 @@ function Presets({ presets }: { presets: WaterPresetDto[] }) {
               className={tile}
             >
               <span className="flex w-full items-start justify-between">
-                <IconTile domain="water" icon={BEVERAGE_ICONS[preset.beverageType]} />
+                <IconTile
+                  domain="water"
+                  icon={BEVERAGE_ICONS[preset.beverageType]}
+                  className="transition-transform duration-200 ease-ios group-hover:scale-105"
+                />
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "flex size-7 items-center justify-center rounded-full",
+                    "flex size-7 items-center justify-center rounded-full transition duration-200 ease-ios",
                     isEditing ? "bg-red-500 text-white" : "bg-fill"
                   )}
                 >
@@ -156,21 +163,28 @@ export function WaterScreen() {
         <div className="space-y-6">
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
             <WaterHero data={data} />
-            <WeekBars
-              domain="water"
-              values={data.week.map((day) => ({ date: day.date, value: day.waterMl }))}
-              goal={data.summary.water.effectiveGoalMl}
-              format={(v) => formatVolume(v, unitSystem)}
-            />
+            <FlowItem index={2} className="flex flex-col">
+              <WeekBars
+                domain="water"
+                className="flex-1"
+                values={data.week.map((day) => ({ date: day.date, value: day.waterMl }))}
+                goal={data.summary.water.effectiveGoalMl}
+                format={(v) => formatVolume(v, unitSystem)}
+              />
+            </FlowItem>
           </div>
-          <Presets presets={data.presets} />
-          <EntryList
-            title="Drinks"
-            entries={data.summary.water.logs.map((log) => waterEntry(log, unitSystem))}
-            emptyText="No drinks logged"
-            addLabel="Log drink"
-            onAdd={() => openLog("water")}
-          />
+          <FlowItem index={3}>
+            <Presets presets={data.presets} />
+          </FlowItem>
+          <FlowItem index={4}>
+            <EntryList
+              title="Drinks"
+              entries={data.summary.water.logs.map((log) => waterEntry(log, unitSystem))}
+              emptyText="No drinks logged"
+              addLabel="Log drink"
+              onAdd={() => openLog("water")}
+            />
+          </FlowItem>
         </div>
       )}
     </Screen>

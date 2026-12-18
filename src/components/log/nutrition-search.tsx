@@ -19,6 +19,7 @@ import { ErrorNote } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Chip, Group } from "@/components/ui/form";
 import { Barcode, MagnifyingGlass, X } from "@/components/ui/icons";
+import { Collapsible } from "@/components/ui/motion";
 import { ChipRow } from "./sheet-form";
 
 interface BarcodeDetectorLike {
@@ -56,10 +57,14 @@ export function NutritionSearch({
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lastError, setLastError] = useState<string | null>(null);
+  if (error && error !== lastError) setLastError(error);
   const [partialError, setPartialError] = useState<string | null>(null);
   const [items, setItems] = useState<NutritionItemDto[]>([]);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
+  const [lastScanError, setLastScanError] = useState<string | null>(null);
+  if (scanError && scanError !== lastScanError) setLastScanError(scanError);
 
   const canScanBarcode = useSyncExternalStore(
     emptySubscribe,
@@ -292,7 +297,7 @@ export function NutritionSearch({
                 setError(null);
                 setPartialError(null);
               }}
-              className="flex size-7 shrink-0 items-center justify-center rounded-full bg-fill text-secondary"
+              className="flex size-7 shrink-0 items-center justify-center rounded-full bg-fill text-secondary transition duration-150 ease-ios hover:text-label active:scale-90"
             >
               <X weight="bold" className="size-3.5" aria-hidden="true" />
             </button>
@@ -312,7 +317,7 @@ export function NutritionSearch({
             }
           }}
           className={cn(
-            "flex size-12 shrink-0 items-center justify-center rounded-2xl transition-colors active:scale-95",
+            "flex size-12 shrink-0 items-center justify-center rounded-2xl transition duration-150 ease-ios hover:opacity-90 active:scale-95",
             barcodeMode
               ? "bg-label text-inverse"
               : "bg-group text-label hover:bg-fill"
@@ -350,9 +355,11 @@ export function NutritionSearch({
         ) : null}
       </div>
 
-      {scanError ? <ErrorNote>{scanError}</ErrorNote> : null}
+      <Collapsible open={Boolean(scanError)}>
+        {lastScanError ? <ErrorNote>{lastScanError}</ErrorNote> : null}
+      </Collapsible>
 
-      {scanning ? (
+      <Collapsible open={scanning}>
         <div className="space-y-2 rounded-2xl bg-group p-3">
           <video
             ref={videoRef}
@@ -364,15 +371,17 @@ export function NutritionSearch({
             Point the camera at a product barcode
           </p>
         </div>
-      ) : null}
+      </Collapsible>
 
-      {error ? (
-        <ErrorNote
-          onRetry={() => void executeSearch(query, barcodeMode, source)}
-        >
-          {error}
-        </ErrorNote>
-      ) : null}
+      <Collapsible open={Boolean(error)}>
+        {lastError ? (
+          <ErrorNote
+            onRetry={() => void executeSearch(query, barcodeMode, source)}
+          >
+            {lastError}
+          </ErrorNote>
+        ) : null}
+      </Collapsible>
 
       {loading ? (
         <div aria-busy="true" aria-label="Searching foods" className="space-y-2">
@@ -390,7 +399,7 @@ export function NutritionSearch({
       ) : null}
 
       {!loading && !error && !searched ? (
-        <p className="rounded-2xl bg-group px-4 py-6 text-center text-sub text-secondary">
+        <p className="animate-view-in rounded-2xl bg-group px-4 py-6 text-center text-sub text-secondary">
           {barcodeMode
             ? "Enter a product barcode from 6 to 14 digits."
             : "Search by food name, brand, or barcode."}
@@ -398,7 +407,7 @@ export function NutritionSearch({
       ) : null}
 
       {!loading && !error && searched && items.length === 0 ? (
-        <p className="rounded-2xl bg-group px-4 py-6 text-center text-sub text-secondary">
+        <p className="animate-view-in rounded-2xl bg-group px-4 py-6 text-center text-sub text-secondary">
           {barcodeMode
             ? "No product found for this barcode. Try searching by name."
             : "No matching foods found."}
@@ -406,7 +415,8 @@ export function NutritionSearch({
       ) : null}
 
       {!loading && items.length > 0 ? (
-        <Group title="Results">
+        <div className="animate-view-in">
+          <Group title="Results">
           {items.map((item) => (
             <button
               key={item.id}
@@ -438,7 +448,8 @@ export function NutritionSearch({
               </span>
             </button>
           ))}
-        </Group>
+          </Group>
+        </div>
       ) : null}
     </div>
   );

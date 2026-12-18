@@ -10,6 +10,7 @@ import { ErrorNote } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/form";
 import { MagnifyingGlass, Minus, Plus, X } from "@/components/ui/icons";
+import { Collapsible, ViewSwap } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
 
 let cachedExercises: ExerciseLibraryItemDto[] | null = null;
@@ -69,8 +70,6 @@ export function ExerciseLibraryPicker({
       active = false;
     };
   }, [open]);
-
-  if (!open) return null;
 
   const filtered = items.filter((item) => {
     if (muscleGroup !== "all" && item.muscleGroup !== muscleGroup) {
@@ -151,201 +150,205 @@ export function ExerciseLibraryPicker({
   }
 
   return (
-    <div className="mt-2 space-y-3 rounded-2xl bg-fill p-3">
-      <div className="flex items-center gap-2">
-        <label className="flex h-10 min-w-0 flex-1 cursor-text items-center gap-2 rounded-xl bg-group px-3">
-          <MagnifyingGlass
-            weight="bold"
-            className="size-4 shrink-0 text-secondary"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            aria-label="Search exercise library"
-            placeholder="Search exercises"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="h-full w-full min-w-0 bg-transparent text-sub outline-none placeholder:text-secondary"
-          />
-          {query ? (
-            <button
-              type="button"
-              aria-label="Clear filter"
-              onClick={() => setQuery("")}
-              className="text-secondary"
-            >
-              <X weight="bold" className="size-3.5" aria-hidden="true" />
-            </button>
-          ) : null}
-        </label>
-        <button
-          type="button"
-          onClick={onClose}
-          className="h-10 shrink-0 rounded-xl bg-group px-3 text-foot font-semibold text-secondary"
-        >
-          Close
-        </button>
-      </div>
+    <Collapsible open={open} exitMs={200}>
+      <div className="mt-2 space-y-3 rounded-2xl bg-fill p-3">
+        <div className="flex items-center gap-2">
+          <label className="flex h-10 min-w-0 flex-1 cursor-text items-center gap-2 rounded-xl bg-group px-3 transition-colors duration-150 focus-within:ring-2 focus-within:ring-sky-500/40">
+            <MagnifyingGlass
+              weight="bold"
+              className="size-4 shrink-0 text-secondary"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              aria-label="Search exercise library"
+              placeholder="Search exercises"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="h-full w-full min-w-0 bg-transparent text-sub outline-none placeholder:text-secondary"
+            />
+            {query ? (
+              <button
+                type="button"
+                aria-label="Clear filter"
+                onClick={() => setQuery("")}
+                className="text-secondary transition duration-150 ease-ios hover:text-label active:scale-90"
+              >
+                <X weight="bold" className="size-3.5" aria-hidden="true" />
+              </button>
+            ) : null}
+          </label>
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-10 shrink-0 rounded-xl bg-group px-3 text-foot font-semibold text-secondary transition duration-150 ease-ios hover:text-label active:scale-95"
+          >
+            Close
+          </button>
+        </div>
 
-      <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1">
-        <Chip
-          selected={muscleGroup === "all"}
-          onClick={() => setMuscleGroup("all")}
-          className="h-8 px-3 text-foot"
-        >
-          All
-        </Chip>
-        {MUSCLE_GROUPS.map((group) => (
+        <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1">
           <Chip
-            key={group}
-            selected={muscleGroup === group}
-            onClick={() => setMuscleGroup(group)}
+            selected={muscleGroup === "all"}
+            onClick={() => setMuscleGroup("all")}
             className="h-8 px-3 text-foot"
           >
-            {MUSCLE_GROUP_LABELS[group]}
+            All
           </Chip>
-        ))}
-      </div>
-
-      {error ? (
-        <ErrorNote onRetry={() => void retryLoad()}>{error}</ErrorNote>
-      ) : loading ? (
-        <div className="space-y-1.5">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="h-11 animate-pulse rounded-xl bg-group" />
+          {MUSCLE_GROUPS.map((group) => (
+            <Chip
+              key={group}
+              selected={muscleGroup === group}
+              onClick={() => setMuscleGroup(group)}
+              className="h-8 px-3 text-foot"
+            >
+              {MUSCLE_GROUP_LABELS[group]}
+            </Chip>
           ))}
         </div>
-      ) : (
-        <div className="max-h-48 divide-y divide-separator overflow-y-auto rounded-xl bg-group">
-          {filtered.length === 0 ? (
-            <p className="px-3 py-4 text-center text-foot text-secondary">
-              No matching exercises
-            </p>
-          ) : (
-            filtered.map((item) => (
-              <div key={item.id} className="flex items-center gap-2 pr-2">
-                <button
-                  type="button"
-                  onClick={() => onPick(item)}
-                  className="flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors hover:bg-fill"
-                >
-                  <span className="min-w-0 truncate text-sub font-semibold">
-                    {item.name}
-                  </span>
-                  <span className="shrink-0 text-foot text-secondary">
-                    {[
-                      item.muscleGroup
-                        ? MUSCLE_GROUP_LABELS[item.muscleGroup] ??
-                          capitalize(item.muscleGroup)
-                        : null,
-                      item.equipment,
-                      item.isCustom ? "Custom" : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                </button>
-                {item.isCustom ? (
+
+        {error ? (
+          <ErrorNote onRetry={() => void retryLoad()}>{error}</ErrorNote>
+        ) : loading ? (
+          <div className="space-y-1.5">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-11 animate-pulse rounded-xl bg-group" />
+            ))}
+          </div>
+        ) : (
+          <div className="max-h-48 divide-y divide-separator overflow-y-auto rounded-xl bg-group">
+            {filtered.length === 0 ? (
+              <p className="px-3 py-4 text-center text-foot text-secondary">
+                No matching exercises
+              </p>
+            ) : (
+              filtered.map((item) => (
+                <div key={item.id} className="flex items-center gap-2 pr-2">
                   <button
                     type="button"
-                    aria-label={`Delete custom exercise ${item.name}`}
-                    onClick={() => void deleteCustomExercise(item.id)}
-                    className="flex size-6 shrink-0 items-center justify-center rounded-full bg-red-500 text-white"
+                    onClick={() => onPick(item)}
+                    className="flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors duration-150 hover:bg-fill active:bg-fill"
                   >
-                    <Minus weight="bold" className="size-3" aria-hidden="true" />
+                    <span className="min-w-0 truncate text-sub font-semibold">
+                      {item.name}
+                    </span>
+                    <span className="shrink-0 text-foot text-secondary">
+                      {[
+                        item.muscleGroup
+                          ? MUSCLE_GROUP_LABELS[item.muscleGroup] ??
+                            capitalize(item.muscleGroup)
+                          : null,
+                        item.equipment,
+                        item.isCustom ? "Custom" : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
                   </button>
-                ) : null}
-              </div>
-            ))
-          )}
-        </div>
-      )}
+                  {item.isCustom ? (
+                    <button
+                      type="button"
+                      aria-label={`Delete custom exercise ${item.name}`}
+                      onClick={() => void deleteCustomExercise(item.id)}
+                      className="flex size-6 shrink-0 items-center justify-center rounded-full bg-red-500 text-white transition duration-150 ease-ios hover:opacity-90 active:scale-90"
+                    >
+                      <Minus weight="bold" className="size-3" aria-hidden="true" />
+                    </button>
+                  ) : null}
+                </div>
+              ))
+            )}
+          </div>
+        )}
 
-      {adding ? (
-        <div className="space-y-2.5 rounded-xl bg-group p-3">
-          <input
-            type="text"
-            aria-label="Custom exercise name"
-            placeholder="Exercise name"
-            maxLength={100}
-            value={customName}
-            onChange={(e) => setCustomName(e.target.value)}
-            className="h-10 w-full rounded-xl bg-fill px-3 text-sub outline-none placeholder:text-secondary"
-          />
-          <div className="flex flex-wrap gap-1.5">
-            {EXERCISE_CATEGORIES.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCustomCategory(cat)}
-                className={cn(
-                  "h-7 rounded-full px-2.5 text-cap font-semibold",
-                  customCategory === cat
-                    ? "bg-label text-inverse"
-                    : "bg-fill text-secondary"
-                )}
-              >
-                {capitalize(cat)}
-              </button>
-            ))}
-          </div>
-          <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
-            {MUSCLE_GROUPS.map((mg) => (
-              <button
-                key={mg}
-                type="button"
-                onClick={() => setCustomMuscle(mg)}
-                className={cn(
-                  "h-7 shrink-0 rounded-full px-2.5 text-cap font-semibold",
-                  customMuscle === mg
-                    ? "bg-label text-inverse"
-                    : "bg-fill text-secondary"
-                )}
-              >
-                {MUSCLE_GROUP_LABELS[mg]}
-              </button>
-            ))}
-          </div>
-          <input
-            type="text"
-            aria-label="Equipment"
-            placeholder="Equipment (optional)"
-            maxLength={40}
-            value={customEquipment}
-            onChange={(e) => setCustomEquipment(e.target.value)}
-            className="h-10 w-full rounded-xl bg-fill px-3 text-sub outline-none placeholder:text-secondary"
-          />
-          {customError ? <ErrorNote>{customError}</ErrorNote> : null}
-          <div className="flex gap-2">
-            <Button
-              variant="quiet"
-              onClick={() => setAdding(false)}
-              className="flex-1"
+        <ViewSwap swapKey={adding ? "custom-form" : "custom-trigger"}>
+          {adding ? (
+            <div className="space-y-2.5 rounded-xl bg-group p-3">
+              <input
+                type="text"
+                aria-label="Custom exercise name"
+                placeholder="Exercise name"
+                maxLength={100}
+                value={customName}
+                onChange={(e) => setCustomName(e.target.value)}
+                className="h-10 w-full rounded-xl bg-fill px-3 text-sub outline-none placeholder:text-secondary"
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {EXERCISE_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setCustomCategory(cat)}
+                    className={cn(
+                      "h-7 rounded-full px-2.5 text-cap font-semibold transition duration-150 ease-ios active:scale-95",
+                      customCategory === cat
+                        ? "bg-label text-inverse"
+                        : "bg-fill text-secondary hover:text-label"
+                    )}
+                  >
+                    {capitalize(cat)}
+                  </button>
+                ))}
+              </div>
+              <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
+                {MUSCLE_GROUPS.map((mg) => (
+                  <button
+                    key={mg}
+                    type="button"
+                    onClick={() => setCustomMuscle(mg)}
+                    className={cn(
+                      "h-7 shrink-0 rounded-full px-2.5 text-cap font-semibold transition duration-150 ease-ios active:scale-95",
+                      customMuscle === mg
+                        ? "bg-label text-inverse"
+                        : "bg-fill text-secondary hover:text-label"
+                    )}
+                  >
+                    {MUSCLE_GROUP_LABELS[mg]}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                aria-label="Equipment"
+                placeholder="Equipment (optional)"
+                maxLength={40}
+                value={customEquipment}
+                onChange={(e) => setCustomEquipment(e.target.value)}
+                className="h-10 w-full rounded-xl bg-fill px-3 text-sub outline-none placeholder:text-secondary"
+              />
+              {customError ? <ErrorNote>{customError}</ErrorNote> : null}
+              <div className="flex gap-2">
+                <Button
+                  variant="quiet"
+                  onClick={() => setAdding(false)}
+                  className="flex-1"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  disabled={savingCustom || !customName.trim()}
+                  onClick={() => void createCustomExercise()}
+                  className="flex-1"
+                >
+                  {savingCustom ? "Saving" : "Add"}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setCustomName(query.trim());
+                setAdding(true);
+              }}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-group py-2.5 text-foot font-semibold text-exercise transition duration-150 ease-ios hover:opacity-85 active:scale-[var(--motion-scale-press)]"
             >
-              Cancel
-            </Button>
-            <Button
-              disabled={savingCustom || !customName.trim()}
-              onClick={() => void createCustomExercise()}
-              className="flex-1"
-            >
-              {savingCustom ? "Saving" : "Add"}
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => {
-            setCustomName(query.trim());
-            setAdding(true);
-          }}
-          className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-group py-2.5 text-foot font-semibold text-exercise"
-        >
-          <Plus weight="bold" className="size-3.5" aria-hidden="true" />
-          Add custom exercise
-        </button>
-      )}
-    </div>
+              <Plus weight="bold" className="size-3.5" aria-hidden="true" />
+              Add custom exercise
+            </button>
+          )}
+        </ViewSwap>
+      </div>
+    </Collapsible>
   );
 }

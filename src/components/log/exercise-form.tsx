@@ -33,6 +33,7 @@ import {
   Plus,
   Timer,
 } from "@/components/ui/icons";
+import { Collapsible } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
 import { ChipRow, SheetForm } from "./sheet-form";
 
@@ -112,7 +113,7 @@ function SetRow({
   onRemove: () => void;
 }) {
   return (
-    <div className="px-4 py-3">
+    <div className="animate-row-in px-4 py-3">
       <div className="flex items-center gap-2">
         <input
           aria-label={`Set ${index + 1} exercise`}
@@ -127,7 +128,7 @@ function SetRow({
           type="button"
           aria-label={`Pick exercise for set ${index + 1}`}
           onClick={onTogglePicker}
-          className="flex h-7 shrink-0 items-center justify-center rounded-full bg-fill px-2 text-foot font-semibold text-secondary"
+          className="flex h-7 shrink-0 items-center justify-center rounded-full bg-fill px-2 text-foot font-semibold text-secondary transition duration-150 ease-ios hover:text-label active:scale-90"
         >
           <ListChecks weight="bold" className="size-3.5" aria-hidden="true" />
         </button>
@@ -137,10 +138,10 @@ function SetRow({
           aria-pressed={set.isWarmup}
           onClick={() => onChange({ isWarmup: !set.isWarmup })}
           className={cn(
-            "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-cap font-bold transition-colors",
+            "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-cap font-bold transition duration-150 ease-ios active:scale-90",
             set.isWarmup
               ? "bg-label text-inverse"
-              : "bg-fill text-secondary"
+              : "bg-fill text-secondary hover:text-label"
           )}
         >
           W
@@ -155,10 +156,10 @@ function SetRow({
           aria-pressed={set.completed}
           onClick={onToggleComplete}
           className={cn(
-            "flex size-7 shrink-0 items-center justify-center rounded-full transition-colors",
+            "flex size-7 shrink-0 items-center justify-center rounded-full transition duration-200 ease-ios active:scale-90",
             set.completed
-              ? "bg-emerald-500 text-white"
-              : "bg-fill text-secondary"
+              ? "animate-pop bg-emerald-500 text-white"
+              : "bg-fill text-secondary hover:text-label"
           )}
         >
           <Check weight="bold" className="size-3.5" aria-hidden="true" />
@@ -167,7 +168,7 @@ function SetRow({
           type="button"
           onClick={onRemove}
           aria-label={`Remove set ${index + 1}`}
-          className="relative flex size-6 shrink-0 items-center justify-center rounded-full bg-red-500 text-white after:absolute after:-inset-2"
+          className="relative flex size-6 shrink-0 items-center justify-center rounded-full bg-red-500 text-white transition duration-150 ease-ios hover:opacity-90 active:scale-90 after:absolute after:-inset-2"
         >
           <Minus weight="bold" className="size-3.5" aria-hidden="true" />
         </button>
@@ -561,7 +562,7 @@ export function ExerciseForm({
             Rest
           </Button>
         </div>
-        {sets.length > 0 && !selectedTemplateId ? (
+        <Collapsible open={sets.length > 0 && !selectedTemplateId}>
           <Group>
             <SwitchRow
               label="Save as template"
@@ -569,7 +570,7 @@ export function ExerciseForm({
               onChange={setSaveAsTemplate}
             />
           </Group>
-        ) : null}
+        </Collapsible>
       </div>
     </SheetForm>
   );

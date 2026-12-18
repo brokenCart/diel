@@ -211,7 +211,7 @@ export function CorrelationChart({
                 stroke="currentColor"
                 strokeWidth="1.5"
                 strokeDasharray="4 4"
-                className="text-secondary opacity-60"
+                className="animate-view-in text-secondary opacity-60"
               />
             ) : null}
 
@@ -225,7 +225,13 @@ export function CorrelationChart({
                     cx={cx}
                     cy={cy}
                     r={isSelected ? 6.5 : 4.5}
+                    style={{
+                      transformBox: "fill-box",
+                      transformOrigin: "center",
+                      animationDelay: `calc(${((idx / Math.max(1, points.length - 1)) * 5).toFixed(2)} * var(--motion-stagger))`,
+                    }}
                     className={cn(
+                      "animate-dot-in transition-[r,opacity] duration-200 ease-ios",
                       ACCENT_DOT[insight.id],
                       selectedIdx !== null && !isSelected
                         ? "opacity-35"

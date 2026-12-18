@@ -4,6 +4,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { messageOf } from "@/lib/api-client";
 import { ErrorNote } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Collapsible } from "@/components/ui/motion";
 
 /** Scrolling sheet body with the submit button pinned under it. */
 export function SheetForm({
@@ -22,6 +23,8 @@ export function SheetForm({
 }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lastError, setLastError] = useState<string | null>(null);
+  if (error && error !== lastError) setLastError(error);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -44,7 +47,9 @@ export function SheetForm({
       </div>
       {hideSubmit ? null : (
         <div className="shrink-0 space-y-3 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
-          {error ? <ErrorNote>{error}</ErrorNote> : null}
+          <Collapsible open={Boolean(error)}>
+            {lastError ? <ErrorNote>{lastError}</ErrorNote> : null}
+          </Collapsible>
           <Button type="submit" size="lg" disabled={submitting} className="w-full">
             {submitting ? "Saving" : submitLabel}
           </Button>

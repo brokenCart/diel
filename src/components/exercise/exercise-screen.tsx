@@ -35,6 +35,7 @@ import {
   Plus,
   Trophy,
 } from "@/components/ui/icons";
+import { Collapsible, FlowItem, VesselTransition } from "@/components/ui/motion";
 import { ratioOf, Rings } from "@/components/ui/rings";
 import { cn } from "@/lib/utils";
 
@@ -51,53 +52,55 @@ function ExerciseHero({ data }: { data: DashboardResponseDto }) {
     { label: "Distance", value: formatDistance(distance, unitSystem) },
   ];
   return (
-    <section
-      aria-label="Active time"
-      className="flex flex-col justify-between gap-6 rounded-card bg-surface p-6"
-    >
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <p className="text-hero font-bold text-exercise">
-            <Figure value={exercise.totalMinutes} format={formatDuration} />
-          </p>
-          <p className="mt-1 text-sub font-medium text-secondary">
-            of {formatDuration(exercise.goalMinutes)} active
-          </p>
-        </div>
-        <Rings
-          size={120}
-          stroke={13}
-          animate
-          className="w-28 max-[359px]:hidden"
-          rings={[
-            {
-              id: "exercise",
-              ratio: ratioOf(exercise.totalMinutes, exercise.goalMinutes),
-              className: "text-orange-500",
-            },
-          ]}
-        >
-          <PersonSimpleRun
-            weight="fill"
-            className="size-10 text-exercise"
-            aria-hidden="true"
-          />
-        </Rings>
-      </div>
-      <dl className="grid grid-cols-3 gap-3">
-        {stats.map((stat) => (
-          <div key={stat.label} className="flex flex-col-reverse">
-            <dt className="text-foot font-medium text-secondary">{stat.label}</dt>
-            <dd className="text-title font-bold tabular-nums">
-              {withSmallUnits(stat.value)}
-            </dd>
+    <VesselTransition name="vessel-exercise">
+      <section
+        aria-label="Active time"
+        className="flex flex-col justify-between gap-6 rounded-card bg-surface p-6"
+      >
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <p className="text-hero font-bold text-exercise">
+              <Figure value={exercise.totalMinutes} format={formatDuration} />
+            </p>
+            <p className="mt-1 text-sub font-medium text-secondary">
+              of {formatDuration(exercise.goalMinutes)} active
+            </p>
           </div>
-        ))}
-      </dl>
-      {data.streaks.exercise >= 2 ? (
-        <Streak days={data.streaks.exercise} className="self-start" />
-      ) : null}
-    </section>
+          <Rings
+            size={120}
+            stroke={13}
+            animate
+            className="w-28 max-[359px]:hidden"
+            rings={[
+              {
+                id: "exercise",
+                ratio: ratioOf(exercise.totalMinutes, exercise.goalMinutes),
+                className: "text-orange-500",
+              },
+            ]}
+          >
+            <PersonSimpleRun
+              weight="fill"
+              className="size-10 text-exercise"
+              aria-hidden="true"
+            />
+          </Rings>
+        </div>
+        <dl className="grid grid-cols-3 gap-3">
+          {stats.map((stat) => (
+            <div key={stat.label} className="flex flex-col-reverse">
+              <dt className="text-foot font-medium text-secondary">{stat.label}</dt>
+              <dd className="text-title font-bold tabular-nums">
+                {withSmallUnits(stat.value)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        {data.streaks.exercise >= 2 ? (
+          <Streak days={data.streaks.exercise} className="self-start" />
+        ) : null}
+      </section>
+    </VesselTransition>
   );
 }
 
@@ -121,7 +124,7 @@ function Templates({ templates }: { templates: WorkoutTemplateDto[] }) {
   }
 
   const cardBase =
-    "flex h-full min-h-28 w-full flex-col justify-between gap-4 rounded-card bg-surface p-4 text-left transition-transform duration-150";
+    "card-interactive group flex h-full min-h-28 w-full flex-col justify-between gap-4 rounded-card bg-surface p-4 text-left";
 
   return (
     <section>
@@ -131,7 +134,7 @@ function Templates({ templates }: { templates: WorkoutTemplateDto[] }) {
           <button
             type="button"
             onClick={() => setEditing((v) => !v)}
-            className="-mr-2 rounded-full px-3 py-1.5 text-sub font-semibold text-secondary"
+            className="-mr-2 rounded-full px-3 py-1.5 text-sub font-semibold text-secondary transition duration-150 ease-ios hover:text-label active:scale-95"
           >
             {isEditing ? "Done" : "Edit"}
           </button>
@@ -145,6 +148,7 @@ function Templates({ templates }: { templates: WorkoutTemplateDto[] }) {
                 <IconTile
                   domain="exercise"
                   icon={CATEGORY_ICONS[template.category]}
+                  className="transition-transform duration-200 ease-ios group-hover:scale-105"
                 />
                 {isEditing ? (
                   <div className="flex items-center gap-1.5">
@@ -152,7 +156,7 @@ function Templates({ templates }: { templates: WorkoutTemplateDto[] }) {
                       type="button"
                       aria-label={`Edit ${template.name}`}
                       onClick={() => openLog("template", { template })}
-                      className="flex size-7 items-center justify-center rounded-full bg-fill text-label"
+                      className="flex size-7 items-center justify-center rounded-full bg-fill text-label transition duration-150 ease-ios hover:bg-fill/80 active:scale-90"
                     >
                       <PencilSimple
                         weight="bold"
@@ -164,7 +168,7 @@ function Templates({ templates }: { templates: WorkoutTemplateDto[] }) {
                       type="button"
                       aria-label={`Delete ${template.name}`}
                       onClick={() => void removeTemplate(template)}
-                      className="flex size-7 items-center justify-center rounded-full bg-red-500 text-white"
+                      className="flex size-7 items-center justify-center rounded-full bg-red-500 text-white transition duration-150 ease-ios hover:opacity-90 active:scale-90"
                     >
                       <Minus weight="bold" className="size-3.5" aria-hidden="true" />
                     </button>
@@ -174,7 +178,7 @@ function Templates({ templates }: { templates: WorkoutTemplateDto[] }) {
                     type="button"
                     aria-label={`Start ${template.name}`}
                     onClick={() => openLog("exercise", { template })}
-                    className="flex size-7 items-center justify-center rounded-full bg-fill transition-transform active:scale-90"
+                    className="flex size-7 items-center justify-center rounded-full bg-fill transition duration-150 ease-ios hover:bg-fill/80 active:scale-90"
                   >
                     <Plus weight="bold" className="size-3.5" aria-hidden="true" />
                   </button>
@@ -187,7 +191,7 @@ function Templates({ templates }: { templates: WorkoutTemplateDto[] }) {
                     ? openLog("template", { template })
                     : openLog("exercise", { template })
                 }
-                className="w-full text-left"
+                className="w-full text-left transition duration-150 ease-ios hover:opacity-80 active:scale-[0.98]"
               >
                 <span className="line-clamp-2 block text-sub font-semibold">
                   {template.name}
@@ -206,7 +210,7 @@ function Templates({ templates }: { templates: WorkoutTemplateDto[] }) {
             onClick={() => openLog("template")}
             className={cn(
               cardBase,
-              "items-center justify-center gap-2 bg-fill active:scale-[0.97]"
+              "items-center justify-center gap-2 bg-fill hover:opacity-90 active:scale-[var(--motion-scale-press)]"
             )}
           >
             <Plus weight="bold" className="size-5" aria-hidden="true" />
@@ -215,6 +219,43 @@ function Templates({ templates }: { templates: WorkoutTemplateDto[] }) {
         </li>
       </ul>
     </section>
+  );
+}
+
+function RecordRow({
+  record,
+  unitSystem,
+}: {
+  record: PersonalRecordDto;
+  unitSystem: UnitSystem;
+}) {
+  return (
+    <li className="flex items-center justify-between gap-3 px-4 py-3">
+      <div className="flex min-w-0 items-center gap-3">
+        <IconTile domain="exercise" icon={Trophy} size="md" />
+        <div className="min-w-0">
+          <p className="truncate text-headline font-semibold">
+            {record.exerciseName}
+          </p>
+          <p className="text-foot text-secondary">
+            {formatReadableDate(record.achievedAt.slice(0, 10))} ·{" "}
+            {record.totalSets} {record.totalSets === 1 ? "set" : "sets"}
+          </p>
+        </div>
+      </div>
+      <div className="shrink-0 text-right tabular-nums">
+        <p className="text-headline font-semibold">
+          {record.bestWeightKg > 0
+            ? `${record.bestReps} × ${formatWeight(record.bestWeightKg, unitSystem)}`
+            : `${record.bestReps} reps`}
+        </p>
+        {record.estimated1RmKg > 0 ? (
+          <p className="text-foot text-exercise">
+            Est. 1RM {formatWeight(record.estimated1RmKg, unitSystem)}
+          </p>
+        ) : null}
+      </div>
+    </li>
   );
 }
 
@@ -228,17 +269,19 @@ function PersonalRecords({
   const [showAll, setShowAll] = useState(false);
   if (records.length === 0) return null;
 
-  const visible = showAll ? records : records.slice(0, 6);
+  const initial = records.slice(0, 6);
+  const extra = records.slice(6);
 
   return (
-    <section>
+    <section className="animate-view-in">
       <div className="mb-2.5 flex items-center justify-between px-1">
         <h2 className="text-title font-bold">Personal records</h2>
-        {records.length > 6 ? (
+        {extra.length > 0 ? (
           <button
             type="button"
+            aria-expanded={showAll}
             onClick={() => setShowAll((v) => !v)}
-            className="-mr-2 rounded-full px-3 py-1.5 text-sub font-semibold text-secondary"
+            className="-mr-2 rounded-full px-3 py-1.5 text-sub font-semibold text-secondary transition duration-150 ease-ios hover:text-label active:scale-95"
           >
             {showAll ? "Show less" : `All ${records.length}`}
           </button>
@@ -246,38 +289,27 @@ function PersonalRecords({
       </div>
       <div className="overflow-hidden rounded-card bg-surface">
         <ul className="divide-y divide-separator">
-          {visible.map((record) => (
-            <li
+          {initial.map((record) => (
+            <RecordRow
               key={record.exerciseName}
-              className="flex items-center justify-between gap-3 px-4 py-3"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <IconTile domain="exercise" icon={Trophy} size="md" />
-                <div className="min-w-0">
-                  <p className="truncate text-headline font-semibold">
-                    {record.exerciseName}
-                  </p>
-                  <p className="text-foot text-secondary">
-                    {formatReadableDate(record.achievedAt.slice(0, 10))} ·{" "}
-                    {record.totalSets} {record.totalSets === 1 ? "set" : "sets"}
-                  </p>
-                </div>
-              </div>
-              <div className="shrink-0 text-right tabular-nums">
-                <p className="text-headline font-semibold">
-                  {record.bestWeightKg > 0
-                    ? `${record.bestReps} × ${formatWeight(record.bestWeightKg, unitSystem)}`
-                    : `${record.bestReps} reps`}
-                </p>
-                {record.estimated1RmKg > 0 ? (
-                  <p className="text-foot text-exercise">
-                    Est. 1RM {formatWeight(record.estimated1RmKg, unitSystem)}
-                  </p>
-                ) : null}
-              </div>
-            </li>
+              record={record}
+              unitSystem={unitSystem}
+            />
           ))}
         </ul>
+        {extra.length > 0 ? (
+          <Collapsible open={showAll} contentClassName="border-t border-separator">
+            <ul className="divide-y divide-separator">
+              {extra.map((record) => (
+                <RecordRow
+                  key={record.exerciseName}
+                  record={record}
+                  unitSystem={unitSystem}
+                />
+              ))}
+            </ul>
+          </Collapsible>
+        ) : null}
       </div>
     </section>
   );
@@ -385,31 +417,40 @@ export function ExerciseScreen() {
           <div className="space-y-6">
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
               <ExerciseHero data={dayData} />
-              <WeekBars
-                domain="exercise"
-                values={dayData.week.map((day) => ({
-                  date: day.date,
-                  value: day.exerciseMinutes,
-                }))}
-                goal={dayData.summary.exercise.goalMinutes}
-                format={formatDuration}
-              />
+              <FlowItem index={2} className="flex flex-col">
+                <WeekBars
+                  domain="exercise"
+                  className="flex-1"
+                  values={dayData.week.map((day) => ({
+                    date: day.date,
+                    value: day.exerciseMinutes,
+                  }))}
+                  goal={dayData.summary.exercise.goalMinutes}
+                  format={formatDuration}
+                />
+              </FlowItem>
             </div>
-            <Templates templates={templates} />
-            <EntryList
-              title="Workouts"
-              entries={logs.map(exerciseEntry)}
-              emptyText="No workouts logged"
-              addLabel="Log workout"
-              onAdd={() => openLog("exercise")}
-              renderDetail={(entry) => {
-                const log = logs.find((item) => item.id === entry.id);
-                return log ? (
-                  <WorkoutDetail log={log} unitSystem={unitSystem} />
-                ) : null;
-              }}
-            />
-            <PersonalRecords records={records} unitSystem={unitSystem} />
+            <FlowItem index={3}>
+              <Templates templates={templates} />
+            </FlowItem>
+            <FlowItem index={4}>
+              <EntryList
+                title="Workouts"
+                entries={logs.map(exerciseEntry)}
+                emptyText="No workouts logged"
+                addLabel="Log workout"
+                onAdd={() => openLog("exercise")}
+                renderDetail={(entry) => {
+                  const log = logs.find((item) => item.id === entry.id);
+                  return log ? (
+                    <WorkoutDetail log={log} unitSystem={unitSystem} />
+                  ) : null;
+                }}
+              />
+            </FlowItem>
+            <FlowItem index={5}>
+              <PersonalRecords records={records} unitSystem={unitSystem} />
+            </FlowItem>
           </div>
         );
       }}

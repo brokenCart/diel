@@ -16,7 +16,7 @@ export function ErrorNote({
     <div
       role="alert"
       className={cn(
-        "flex items-center gap-3 rounded-2xl bg-destructive/10 py-3 pl-4 pr-3 text-sub font-medium text-destructive",
+        "flex animate-view-in items-center gap-3 rounded-2xl bg-destructive/10 py-3 pl-4 pr-3 text-sub font-medium text-destructive",
         className
       )}
     >

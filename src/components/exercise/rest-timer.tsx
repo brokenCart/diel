@@ -11,6 +11,7 @@ import {
   Timer,
   X,
 } from "@/components/ui/icons";
+import { Collapsible } from "@/components/ui/motion";
 
 const PRESETS = [60, 90, 120, 180] as const;
 
@@ -170,7 +171,7 @@ function RestTimerInner({
             aria-label={soundEnabled ? "Mute timer chime" : "Enable timer chime"}
             aria-pressed={soundEnabled}
             onClick={() => setSoundEnabled((v) => !v)}
-            className="flex size-8 items-center justify-center rounded-full bg-fill text-secondary"
+            className="flex size-8 items-center justify-center rounded-full bg-fill text-secondary transition duration-150 ease-ios hover:text-label active:scale-90"
           >
             {soundEnabled ? (
               <SpeakerHigh weight="fill" className="size-4" aria-hidden="true" />
@@ -182,7 +183,7 @@ function RestTimerInner({
             type="button"
             aria-label="Dismiss rest timer"
             onClick={onDismiss}
-            className="flex size-8 items-center justify-center rounded-full bg-fill text-secondary"
+            className="flex size-8 items-center justify-center rounded-full bg-fill text-secondary transition duration-150 ease-ios hover:text-label active:scale-90"
           >
             <X weight="bold" className="size-3.5" aria-hidden="true" />
           </button>
@@ -195,10 +196,10 @@ function RestTimerInner({
       >
         <div
           className={cn(
-            "h-full rounded-full transition-[width] duration-200",
+            "h-full w-full origin-left rounded-full transition-[transform,background-color] duration-200 ease-out",
             done ? "bg-emerald-500" : "bg-orange-500"
           )}
-          style={{ width: `${Math.round(progress * 100)}%` }}
+          style={{ transform: `scaleX(${progress})` }}
         />
       </div>
 
@@ -207,14 +208,14 @@ function RestTimerInner({
           <button
             type="button"
             onClick={() => startFrom(remainingSeconds - 15)}
-            className="h-8 rounded-full bg-fill px-2.5 text-foot font-semibold tabular-nums"
+            className="h-8 rounded-full bg-fill px-2.5 text-foot font-semibold tabular-nums transition duration-150 ease-ios hover:bg-fill/80 active:scale-95"
           >
             -15s
           </button>
           <button
             type="button"
             onClick={() => startFrom(remainingSeconds + 15)}
-            className="h-8 rounded-full bg-fill px-2.5 text-foot font-semibold tabular-nums"
+            className="h-8 rounded-full bg-fill px-2.5 text-foot font-semibold tabular-nums transition duration-150 ease-ios hover:bg-fill/80 active:scale-95"
           >
             +15s
           </button>
@@ -222,7 +223,7 @@ function RestTimerInner({
             type="button"
             onClick={togglePause}
             aria-label={running ? "Pause timer" : "Resume timer"}
-            className="flex h-8 items-center gap-1 rounded-full bg-label px-3 text-foot font-semibold text-inverse"
+            className="flex h-8 items-center gap-1 rounded-full bg-label px-3 text-foot font-semibold text-inverse transition duration-150 ease-ios hover:opacity-90 active:scale-95"
           >
             {running ? (
               <>
@@ -240,7 +241,7 @@ function RestTimerInner({
             type="button"
             aria-label="Reset timer"
             onClick={() => startFrom(totalSeconds, totalSeconds)}
-            className="flex size-8 items-center justify-center rounded-full bg-fill text-secondary"
+            className="flex size-8 items-center justify-center rounded-full bg-fill text-secondary transition duration-150 ease-ios hover:text-label active:scale-90"
           >
             <ArrowCounterClockwise
               weight="bold"
@@ -257,10 +258,10 @@ function RestTimerInner({
               type="button"
               onClick={() => startFrom(secs, secs)}
               className={cn(
-                "h-8 rounded-full px-2.5 text-foot font-semibold tabular-nums transition-colors",
+                "h-8 rounded-full px-2.5 text-foot font-semibold tabular-nums transition duration-150 ease-ios active:scale-95",
                 totalSeconds === secs
                   ? "bg-orange-500/15 text-exercise"
-                  : "bg-fill text-secondary"
+                  : "bg-fill text-secondary hover:text-label"
               )}
             >
               {secs >= 120 ? `${secs / 60}m` : `${secs}s`}
@@ -283,12 +284,15 @@ export function RestTimer({
   triggerKey: number;
   onDismiss: () => void;
 }) {
-  if (!open) return null;
   return (
-    <RestTimerInner
-      key={triggerKey}
-      initialSeconds={initialSeconds}
-      onDismiss={onDismiss}
-    />
+    <Collapsible open={open} exitMs={200}>
+      {triggerKey > 0 ? (
+        <RestTimerInner
+          key={triggerKey}
+          initialSeconds={initialSeconds}
+          onDismiss={onDismiss}
+        />
+      ) : null}
+    </Collapsible>
   );
 }

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-18T12:22:33+00:00",
+  "generatedAt": "2026-12-18T13:33:06+00:00",
   "title": "Design System: Diel",
   "extensions": {
     "colorMeta": {
@@ -95,7 +95,37 @@
       {
         "name": "ease-ios",
         "value": "cubic-bezier(0.32, 0.72, 0, 1)",
-        "purpose": "Sheets, rings, bars, thumbs."
+        "purpose": "Sheets, sliding thumbs, disclosures, rings, bars, and view transitions."
+      },
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Crisp emphasis for completion pops, stars, and goal sheen."
+      },
+      {
+        "name": "duration-fast",
+        "value": "150ms",
+        "purpose": "Immediate tactile press and hover transitions."
+      },
+      {
+        "name": "duration-state",
+        "value": "220ms",
+        "purpose": "Routine state changes and view swaps."
+      },
+      {
+        "name": "duration-flow",
+        "value": "320ms",
+        "purpose": "Disclosures, sliding indicators, and route transitions."
+      },
+      {
+        "name": "duration-exit",
+        "value": "180ms",
+        "purpose": "Faster exit transitions for sheets, toasts, and collapsibles."
+      },
+      {
+        "name": "duration-data",
+        "value": "650ms",
+        "purpose": "Dynamic counters, bars, and data gauges."
       }
     ],
     "breakpoints": [
@@ -177,12 +207,14 @@
     "dos": [
       "Do open every form in a sheet.",
       "Do keep water blue, food green, exercise orange, and sleep indigo everywhere.",
-      "Do offer Undo after logging."
+      "Do offer Undo after logging.",
+      "Do use `src/components/ui/motion.tsx` and the motion tokens in `src/app/globals.css` for every route, disclosure, tab switch, list entry, and state transition."
     ],
     "donts": [
       "Don't put borders on cards or nest a card in a card.",
-      "Don't use outline icons for domains. Use the filled Phosphor set in `ui/icons.tsx`.",
-      "Don't add a hero figure in any other color than its domain, label, or white on a solid field."
+      "Don't use outline icons for domains. Use the filled Phosphor set in `src/components/ui/icons.tsx`.",
+      "Don't add a hero figure in any other color than its domain, label, or white on a solid field.",
+      "Don't animate layout `width`/`height` directly (prefer `transform`, `opacity`, `.bar-clip`, `stroke-dashoffset`, or `Collapsible`), shift a hovered element's own pointer target, or add elastic bounce or infinite decorative loops."
     ]
   }
 }

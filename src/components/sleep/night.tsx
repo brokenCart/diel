@@ -31,11 +31,17 @@ export function NightSky({
       )}
     >
       <div aria-hidden="true" className="absolute inset-0 -z-10">
-        {STARS.map(([left, top, size]) => (
+        {STARS.map(([left, top, size], index) => (
           <span
             key={`${left}-${top}`}
-            className="absolute rounded-full bg-white/70"
-            style={{ left: `${left}%`, top: `${top}%`, width: size, height: size }}
+            className="absolute animate-star-in rounded-full bg-white/70"
+            style={{
+              left: `${left}%`,
+              top: `${top}%`,
+              width: size,
+              height: size,
+              animationDelay: `calc(${index} * var(--motion-stagger))`,
+            }}
           />
         ))}
       </div>
@@ -76,12 +82,15 @@ export function SleepSpan({
           stages.map((stage) => (
             <span
               key={stage.key}
-              className={stage.className}
+              className={cn(
+                "origin-left animate-bar-x transition-[width,opacity] duration-500 ease-ios",
+                stage.className
+              )}
               style={{ width: `${(stage.minutes / total) * 100}%` }}
             />
           ))
         ) : (
-          <span className="w-full bg-indigo-300" />
+          <span className="w-full origin-left animate-bar-x bg-indigo-300" />
         )}
       </div>
       {compact ? null : (

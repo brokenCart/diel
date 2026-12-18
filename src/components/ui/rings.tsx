@@ -69,26 +69,25 @@ export function Rings({
                 r={radius}
                 className="opacity-20 dark:opacity-25"
               />
-              {filled > 0 ? (
-                <circle
-                  cx={center}
-                  cy={center}
-                  r={radius}
-                  strokeLinecap="round"
-                  strokeDasharray={length}
-                  strokeDashoffset={length * (1 - filled)}
-                  style={
-                    {
-                      "--ring-length": length,
-                      animationDelay: `${index * 70}ms`,
-                    } as React.CSSProperties
-                  }
-                  className={cn(
-                    "transition-[stroke-dashoffset] duration-700 ease-ios",
-                    animate ? "animate-ring" : ""
-                  )}
-                />
-              ) : null}
+              <circle
+                cx={center}
+                cy={center}
+                r={radius}
+                strokeLinecap="round"
+                strokeDasharray={length}
+                strokeDashoffset={length * (1 - filled)}
+                style={
+                  {
+                    "--ring-length": length,
+                    animationDelay: `${index * 70}ms`,
+                  } as React.CSSProperties
+                }
+                className={cn(
+                  "transition-[stroke-dashoffset,opacity] duration-700 ease-ios",
+                  filled > 0 ? "opacity-100" : "opacity-0",
+                  animate && filled > 0 ? "animate-ring" : ""
+                )}
+              />
             </g>
           );
         })}

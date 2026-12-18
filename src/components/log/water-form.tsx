@@ -41,7 +41,7 @@ function DrinkFields({ drink }: { drink: ReturnType<typeof useDrink> }) {
   }
 
   const stepClass =
-    "flex size-12 shrink-0 items-center justify-center rounded-full bg-group transition-transform active:scale-90";
+    "flex size-12 shrink-0 items-center justify-center rounded-full bg-group transition duration-150 ease-ios hover:bg-fill active:scale-90";
 
   return (
     <>

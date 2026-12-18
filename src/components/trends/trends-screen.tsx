@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { formatReadableDate } from "@/lib/health/dates";
 import {
   formatDuration,
@@ -16,6 +16,7 @@ import { ErrorNote } from "@/components/ui/alert";
 import { withSmallUnits } from "@/components/ui/figure";
 import { Segmented } from "@/components/ui/form";
 import { DOMAINS, IconTile } from "@/components/ui/icons";
+import { FlowItem, PageTransition, SlidingIndicator } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
 import { CorrelationChart } from "./correlation-chart";
 import { TrendChart } from "./trend-chart";
@@ -104,57 +105,73 @@ export function TrendsScreen() {
       data.summary.food.avgCarbsG +
       data.summary.food.avgFatG
     : 0;
+  const switching =
+    data !== null &&
+    (data.range !== range || data.endDate !== anchorDate) &&
+    error === null;
 
   return (
-    <div className="space-y-5">
-      <header className="flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="truncate text-large font-bold">Trends</h1>
-          <p className="min-h-5 truncate text-sub font-medium text-secondary">
-            {subtitle}
-          </p>
-        </div>
-        <Link
-          href="/settings"
-          aria-label="Settings"
-          className="rounded-full md:hidden"
+    <PageTransition>
+      <div className="space-y-5">
+        <header
+          className="flow-item flex items-center justify-between gap-4"
+          style={{ "--flow-index": 0 } as CSSProperties}
         >
-          <Avatar name={user.name || user.email} />
-        </Link>
-      </header>
-
-      <div className="max-w-sm">
-        <Segmented
-          ariaLabel="Time range"
-          options={RANGE_OPTIONS}
-          value={range}
-          onChange={(next) => {
-            setRange(next);
-            setSelectedBars({});
-          }}
-        />
-      </div>
-
-      {error ? (
-        <ErrorNote onRetry={() => setReloadKey((k) => k + 1)}>{error}</ErrorNote>
-      ) : null}
-
-      {!data && !error ? (
-        <div aria-busy="true" aria-label="Loading trends" className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
-            {[0, 1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="h-72 animate-pulse rounded-card bg-fill"
-              />
-            ))}
+          <div className="min-w-0">
+            <h1 className="truncate text-large font-bold">Trends</h1>
+            <p className="min-h-5 truncate text-sub font-medium text-secondary">
+              {subtitle}
+            </p>
           </div>
-        </div>
-      ) : data ? (
-        <div className="space-y-6">
+          <Link
+            href="/settings"
+            aria-label="Settings"
+            className="rounded-full transition duration-150 ease-ios active:scale-95 md:hidden"
+          >
+            <Avatar name={user.name || user.email} />
+          </Link>
+        </header>
+
+        <FlowItem index={1} className="max-w-sm">
+          <Segmented
+            ariaLabel="Time range"
+            options={RANGE_OPTIONS}
+            value={range}
+            onChange={(next) => {
+              setRange(next);
+              setSelectedBars({});
+            }}
+          />
+        </FlowItem>
+
+        {error ? (
+          <ErrorNote onRetry={() => setReloadKey((k) => k + 1)}>{error}</ErrorNote>
+        ) : null}
+
+        {!data && !error ? (
+          <div aria-busy="true" aria-label="Loading trends" className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
+              {[0, 1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  className="h-72 animate-pulse rounded-card bg-fill"
+                />
+              ))}
+            </div>
+          </div>
+        ) : data ? (
+          <div
+            className={cn(
+              "space-y-6 transition-opacity duration-200 ease-ios",
+              switching ? "opacity-55" : "opacity-100"
+            )}
+          >
           <section aria-label="Daily averages" className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
             {/* Water Trend */}
-            <article className="flex flex-col justify-between gap-4 rounded-card bg-surface p-5">
+            <article
+              className="flow-item flex flex-col justify-between gap-4 rounded-card bg-surface p-5"
+              style={{ "--flow-index": 2 } as CSSProperties}
+            >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <IconTile domain="water" />
@@ -201,7 +218,10 @@ export function TrendsScreen() {
             </article>
 
             {/* Food Trend */}
-            <article className="flex flex-col justify-between gap-4 rounded-card bg-surface p-5">
+            <article
+              className="flow-item flex flex-col justify-between gap-4 rounded-card bg-surface p-5"
+              style={{ "--flow-index": 3 } as CSSProperties}
+            >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <IconTile domain="food" />
@@ -251,19 +271,19 @@ export function TrendsScreen() {
                   {macroAvgTotal > 0 ? (
                     <>
                       <span
-                        className="bg-rose-500"
+                        className="bg-rose-500 transition-[width] duration-500 ease-ios"
                         style={{
                           width: `${(data.summary.food.avgProteinG / macroAvgTotal) * 100}%`,
                         }}
                       />
                       <span
-                        className="bg-amber-500"
+                        className="bg-amber-500 transition-[width] duration-500 ease-ios"
                         style={{
                           width: `${(data.summary.food.avgCarbsG / macroAvgTotal) * 100}%`,
                         }}
                       />
                       <span
-                        className="bg-teal-500"
+                        className="bg-teal-500 transition-[width] duration-500 ease-ios"
                         style={{
                           width: `${(data.summary.food.avgFatG / macroAvgTotal) * 100}%`,
                         }}
@@ -287,7 +307,10 @@ export function TrendsScreen() {
             </article>
 
             {/* Exercise Trend */}
-            <article className="flex flex-col justify-between gap-4 rounded-card bg-surface p-5">
+            <article
+              className="flow-item flex flex-col justify-between gap-4 rounded-card bg-surface p-5"
+              style={{ "--flow-index": 4 } as CSSProperties}
+            >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <IconTile domain="exercise" />
@@ -309,7 +332,14 @@ export function TrendsScreen() {
                   </div>
                 </div>
                 {data.summary.exercise.totalVolumeKg > 0 ? (
-                  <div className="flex rounded-full bg-fill p-0.5">
+                  <div className="relative grid grid-cols-2 rounded-full bg-fill p-0.5">
+                    <SlidingIndicator
+                      count={2}
+                      index={activeExerciseMetric === "minutes" ? 0 : 1}
+                      insetClassName="inset-y-0.5 left-0.5"
+                      paddingRem={0.125}
+                      className="rounded-full bg-thumb shadow-[0_1px_4px_rgba(0,0,0,0.1)]"
+                    />
                     {(["minutes", "volume"] as const).map((mode) => (
                       <button
                         key={mode}
@@ -319,10 +349,10 @@ export function TrendsScreen() {
                           setSelectedBars((prev) => ({ ...prev, exercise: null }));
                         }}
                         className={cn(
-                          "rounded-full px-2.5 py-1 text-cap font-semibold transition-colors",
+                          "relative z-10 rounded-full px-2.5 py-1 text-cap font-semibold transition-colors duration-150",
                           activeExerciseMetric === mode
-                            ? "bg-thumb text-label shadow-[0_1px_4px_rgba(0,0,0,0.1)]"
-                            : "text-secondary"
+                            ? "text-label"
+                            : "text-secondary hover:text-label"
                         )}
                       >
                         {mode === "minutes" ? "Time" : "Volume"}
@@ -388,7 +418,10 @@ export function TrendsScreen() {
             </article>
 
             {/* Sleep Trend */}
-            <article className="flex flex-col justify-between gap-4 rounded-card bg-surface p-5">
+            <article
+              className="flow-item flex flex-col justify-between gap-4 rounded-card bg-surface p-5"
+              style={{ "--flow-index": 5 } as CSSProperties}
+            >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <IconTile domain="sleep" />
@@ -436,20 +469,23 @@ export function TrendsScreen() {
             </article>
           </section>
 
-          <section aria-label="Cross-domain connections">
-            <h2 className="mb-3 px-1 text-title font-bold">Connections</h2>
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
-              {data.correlations.map((insight) => (
-                <CorrelationChart
-                  key={insight.id}
-                  insight={insight}
-                  unitSystem={unitSystem}
-                />
-              ))}
-            </div>
-          </section>
-        </div>
-      ) : null}
-    </div>
+          <FlowItem index={5}>
+            <section aria-label="Cross-domain connections">
+              <h2 className="mb-3 px-1 text-title font-bold">Connections</h2>
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
+                {data.correlations.map((insight) => (
+                  <CorrelationChart
+                    key={insight.id}
+                    insight={insight}
+                    unitSystem={unitSystem}
+                  />
+                ))}
+              </div>
+            </section>
+          </FlowItem>
+          </div>
+        ) : null}
+      </div>
+    </PageTransition>
   );
 }

@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/utils";
 import { Calendar } from "@/components/ui/calendar";
+import { Collapsible } from "@/components/ui/motion";
 
 function shortDate(dateStr: string, todayStr: string): string {
   return new Intl.DateTimeFormat("en-US", {
@@ -42,8 +43,8 @@ export function DateTimeRow({
           aria-label={`${label} date, ${shortDate(date, todayStr)}`}
           onClick={onToggle}
           className={cn(
-            "h-9 shrink-0 whitespace-nowrap rounded-xl px-3 text-sub font-medium tabular-nums transition-colors max-[359px]:px-2",
-            open ? "bg-label text-inverse" : "bg-fill"
+            "h-9 shrink-0 whitespace-nowrap rounded-xl px-3 text-sub font-medium tabular-nums transition duration-150 ease-ios active:scale-95 max-[359px]:px-2",
+            open ? "bg-label text-inverse" : "bg-fill hover:bg-fill/80"
           )}
         >
           {shortDate(date, todayStr)}
@@ -58,7 +59,7 @@ export function DateTimeRow({
           className="h-9 shrink-0 rounded-xl bg-fill px-3 text-sub font-medium tabular-nums max-[359px]:w-22 max-[359px]:px-1.5"
         />
       </div>
-      {open ? (
+      <Collapsible open={open}>
         <div className="px-3 pb-3 pl-4 pt-1">
           <Calendar
             value={date}
@@ -69,7 +70,7 @@ export function DateTimeRow({
             }}
           />
         </div>
-      ) : null}
+      </Collapsible>
     </div>
   );
 }

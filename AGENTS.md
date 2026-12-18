@@ -35,8 +35,8 @@ For the full 5-phase architecture (Phase 2 Nutrition Search & Analytics, Phase 3
 - `src/lib/dashboard-service.ts`: Unified daily aggregation, streak calculation, and timeline builder.
 - `src/app/api/`: Authenticated REST API routes (`/api/water*`, `/api/food*`, `/api/exercise*`, `/api/sleep*`, `/api/dashboard`, `/api/preferences`, `/api/export`, `/api/account`, `/api/health`, `/api/auth/[...all]`).
 - `src/app/(auth)/`: Public `/login` and `/register` pages.
-- `src/app/(app)/`: Authenticated app shell and pages (`/`, `/water`, `/food`, `/exercise`, `/sleep`, `/settings`).
-- `src/components/`: UI primitives (`ui/`), layout (`layout/`), theme provider (`providers/`), and domain client views.
+- `src/app/(app)/`: Authenticated app shell and pages (`/`, `/water`, `/food`, `/exercise`, `/sleep`, `/trends`, `/settings`).
+- `src/components/`: UI primitives (`ui/`, including `ui/motion.tsx` for transitions and disclosures), layout (`layout/`), theme provider (`providers/`), and domain client views.
 
 ---
 
@@ -75,6 +75,25 @@ For the full 5-phase architecture (Phase 2 Nutrition Search & Analytics, Phase 3
    - Avoid over-explaining obvious UI: omit redundant subtitles under self-explanatory headings, avoid exclamation-mark cheerleading, and do not scatter decorative emojis in labels or buttons.
    - Prefer crisp, factual, human copy with short nouns/verbs and clear numbers (e.g., `"Today"`, `"Log meal"`, `"No drinks logged"`, `"2,100 / 2,500 ml"`, `"Wake time must be after bedtime"`).
    - Apply this rule equally to Phase 4 AI Health Coach prompts and output formatting: keep insights concrete and data-backed, never fluffy.
+10. **Motion & Transitions (Mandatory for All UI Work)**:
+   - Every new or updated UI screen, interactive control, sheet/dialog, disclosure, tab switch, list lifecycle, toast/alert, and data visualization MUST include purposeful motion using `src/components/ui/motion.tsx` and the motion tokens in `src/app/globals.css`.
+   - Use the shared primitives consistently:
+     - `PageTransition`: wrap root page views (`Screen`, `TrendsScreen`, `SettingsScreen`, `AuthForm`) so route changes crossfade cleanly while `app-sidebar`, `app-tabbar`, and `app-toast` remain anchored.
+     - `VesselTransition`: pair Today summary vessels (`vessel-water`, `vessel-food`, `vessel-exercise`, `vessel-sleep`) with their domain hero vessels on detail pages using matching `name` props (never duplicate a `viewTransitionName` on the same rendered route).
+     - `Collapsible`: wrap every conditional panel, error banner, inline picker, timer, and expandable list section so vertical openings and closings interpolate smoothly via CSS Grid (`grid-template-rows`) instead of popping in/out. Retain the last non-null value during exit when clearing conditional content inside `Collapsible`.
+     - `ViewSwap`: wrap keyed multi-step flows, tab bodies, and calendar month/year views (`direction`: `"forward"`, `"back"`, or `"none"`).
+     - `SlidingIndicator`: drive selection thumbs across equal-sized horizontal or vertical navigation and segmented tracks (`Sidebar`, `TabBar`, `WeekStrip`, compact toggles).
+     - `Reveal`, `FlowItem`, and `Figure` (`src/components/ui/figure.tsx`): transition skeleton-to-content handoffs (`Reveal`), apply staggered cross-browser section entrances (`FlowItem` / `.flow-item`, capped at index 6), and count headline metrics smoothly (`Figure` / `AnimatedNumber`).
+   - Timing and easing vocabulary:
+     - `var(--ease-ios)` (`cubic-bezier(0.32, 0.72, 0, 1)`) for sheets, thumbs, disclosures, rings, and route/view motion; `var(--ease-out-expo)` (`cubic-bezier(0.16, 1, 0.3, 1)`) for celebratory emphasis (`animate-pop`, `animate-star-in`, `animate-goal-sheen`).
+     - 150ms for immediate tactile press (`active:scale-[var(--motion-scale-press)]` or `active:scale-90` on icon buttons) and hover transitions; 220ms for routine state swaps; 300-380ms for sheets, disclosures, and shared-element morphs; 500-900ms for vessel/ring data updates. Exits must always be faster than entrances.
+   - Performance, Tailwind v4, hover, and reduced-motion guardrails:
+     - Keep Operate-mode restraint: no slow page-load choreography, no elastic/bounce physics, and no continuous decorative loops.
+     - Tailwind CSS v4 compiles `scale-*`, `translate-*`, and `rotate-*` to standalone CSS properties (`scale`, `translate`, `rotate`), NOT `transform`. Never write `transition-[...,transform]` when pairing with `scale-*` or `translate-*` utilities (it skips animating them); use `transition`, `transition-transform`, or name `scale`/`translate`/`rotate` explicitly.
+     - For self-animating entrances that also use CSS transitions on subsequent updates (such as `.tank-fill` and `.bar-clip`), use `animation-fill-mode: backwards` instead of relying only on `@starting-style`.
+     - Animate GPU-friendly properties (`transform`, `scale`, `translate`, `opacity`, `clip-path` via `.bar-clip`, `stroke-dashoffset`, and CSS Grid `grid-template-rows`); avoid animating layout `width`, `height`, `top`, `left`, or margins directly.
+     - Never translate a hovered button or card itself under the cursor; use `.card-interactive` for subtle surface elevation and animate child glyphs/icons (`group-hover:scale-105`, `group-hover:translate-x-0.5`) or opacity instead so pointer targets never jitter.
+     - Always reference the `:root` motion CSS custom properties (`--motion-distance`, `--motion-slide-x`, `--motion-scale-in`, `--motion-scale-press`, `--motion-stagger`, `--duration-*`) so `prefers-reduced-motion: reduce` automatically collapses spatial travel while keeping opacity and color state feedback legible.
 
 ---
 

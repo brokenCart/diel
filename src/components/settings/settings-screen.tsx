@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { messageOf, sendJson } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
 import {
@@ -18,6 +18,7 @@ import { ErrorNote } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FieldRow, Group, Segmented, SwitchRow } from "@/components/ui/form";
 import { CaretRight } from "@/components/ui/icons";
+import { FlowItem, PageTransition } from "@/components/ui/motion";
 import { Sheet } from "@/components/ui/sheet";
 import { ThemeControl } from "@/components/ui/theme-control";
 
@@ -169,10 +170,14 @@ function ExportRow({ format }: { format: "json" | "csv" }) {
     <a
       href={`/api/export?format=${format}`}
       download
-      className="flex h-12 items-center justify-between px-4 text-headline active:bg-fill"
+      className="group flex h-12 items-center justify-between px-4 text-headline transition-colors duration-150 hover:bg-fill/60 active:bg-fill"
     >
       Export {format.toUpperCase()}
-      <CaretRight weight="bold" className="size-4 text-secondary" aria-hidden="true" />
+      <CaretRight
+        weight="bold"
+        className="size-4 text-secondary transition-transform duration-200 ease-ios group-hover:translate-x-0.5"
+        aria-hidden="true"
+      />
     </a>
   );
 }
@@ -350,59 +355,75 @@ export function SettingsScreen() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-7">
-      <h1 className="text-large font-bold">Settings</h1>
-      {error ? (
-        <ErrorNote onRetry={data ? undefined : refresh}>{error}</ErrorNote>
-      ) : null}
+    <PageTransition>
+      <div className="mx-auto max-w-2xl space-y-7">
+        <h1
+          className="flow-item text-large font-bold"
+          style={{ "--flow-index": 0 } as CSSProperties}
+        >
+          Settings
+        </h1>
+        {error ? (
+          <ErrorNote onRetry={data ? undefined : refresh}>{error}</ErrorNote>
+        ) : null}
 
-      <div className="flex items-center gap-4 rounded-card bg-surface p-4">
-        <Avatar name={user.name || user.email} className="size-14 text-title" />
-        <div className="min-w-0">
-          <p className="truncate text-headline font-semibold">{user.name}</p>
-          <p className="truncate text-sub text-secondary">{user.email}</p>
+        <div
+          className="flow-item flex items-center gap-4 rounded-card bg-surface p-4"
+          style={{ "--flow-index": 1 } as CSSProperties}
+        >
+          <Avatar name={user.name || user.email} className="size-14 text-title" />
+          <div className="min-w-0">
+            <p className="truncate text-headline font-semibold">{user.name}</p>
+            <p className="truncate text-sub text-secondary">{user.email}</p>
+          </div>
         </div>
+
+        {data ? (
+          <FlowItem index={2} className="space-y-7">
+            <Preferences prefs={data.preferences} />
+          </FlowItem>
+        ) : error ? null : (
+          <div aria-busy="true" aria-label="Loading settings" className="space-y-7">
+            <div className="h-40 animate-pulse rounded-2xl bg-fill" />
+            <div className="h-84 animate-pulse rounded-2xl bg-fill" />
+          </div>
+        )}
+
+        <FlowItem index={3}>
+          <Group title="Your data" headingLevel="h2" className="bg-surface">
+            <ExportRow format="csv" />
+            <ExportRow format="json" />
+          </Group>
+        </FlowItem>
+
+        <FlowItem index={4}>
+          <Group className="bg-surface">
+            <button
+              type="button"
+              onClick={handleSignOut}
+              disabled={signingOut}
+              className="flex h-12 w-full items-center px-4 text-headline transition-colors duration-150 hover:bg-fill/60 active:bg-fill disabled:opacity-50"
+            >
+              {signingOut ? "Signing out" : "Sign out"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmingDelete(true)}
+              className="flex h-12 w-full items-center px-4 text-headline text-destructive transition-colors duration-150 hover:bg-fill/60 active:bg-fill"
+            >
+              Delete account
+            </button>
+          </Group>
+        </FlowItem>
+
+        <Sheet
+          open={confirmingDelete}
+          onClose={() => setConfirmingDelete(false)}
+          title="Delete account"
+        >
+          <DeleteAccountForm onCancel={() => setConfirmingDelete(false)} />
+        </Sheet>
       </div>
-
-      {data ? (
-        <Preferences prefs={data.preferences} />
-      ) : error ? null : (
-        <div aria-busy="true" aria-label="Loading settings" className="space-y-7">
-          <div className="h-40 animate-pulse rounded-2xl bg-fill" />
-          <div className="h-84 animate-pulse rounded-2xl bg-fill" />
-        </div>
-      )}
-
-      <Group title="Your data" headingLevel="h2" className="bg-surface">
-        <ExportRow format="csv" />
-        <ExportRow format="json" />
-      </Group>
-
-      <Group className="bg-surface">
-        <button
-          type="button"
-          onClick={handleSignOut}
-          disabled={signingOut}
-          className="flex h-12 w-full items-center px-4 text-headline active:bg-fill disabled:opacity-50"
-        >
-          {signingOut ? "Signing out" : "Sign out"}
-        </button>
-        <button
-          type="button"
-          onClick={() => setConfirmingDelete(true)}
-          className="flex h-12 w-full items-center px-4 text-headline text-destructive active:bg-fill"
-        >
-          Delete account
-        </button>
-      </Group>
-
-      <Sheet
-        open={confirmingDelete}
-        onClose={() => setConfirmingDelete(false)}
-        title="Delete account"
-      >
-        <DeleteAccountForm onCancel={() => setConfirmingDelete(false)} />
-      </Sheet>
-    </div>
+    </PageTransition>
   );
 }

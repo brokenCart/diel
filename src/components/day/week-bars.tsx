@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { formatReadableDate } from "@/lib/health/dates";
 import { cn } from "@/lib/utils";
 import { withSmallUnits } from "@/components/ui/figure";
@@ -67,35 +68,45 @@ export function WeekBars({
       <div className="relative mt-5 min-h-36 flex-1">
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 border-t-2 border-dotted border-secondary/50"
+          className="absolute inset-x-0 border-t-2 border-dotted border-secondary/50 transition-[bottom] duration-500 ease-ios"
           style={{ bottom: `${(goal / max) * 100}%` }}
         />
         <ol className="absolute inset-0 grid grid-cols-7 gap-2 sm:gap-3">
-          {values.map((day) => (
-            <li key={day.date} className="flex h-full items-end">
-              <button
-                type="button"
-                onClick={() => setDate(day.date)}
-                aria-label={`${formatReadableDate(day.date)}, ${format(day.value)}`}
-                aria-current={day.date === dateStr ? "date" : undefined}
-                className="flex h-full w-full items-end rounded-lg"
-              >
-                <span
-                  className={cn(
-                    "block w-full rounded-lg transition-[height,background-color] duration-500 ease-ios",
-                    day.value === 0
-                      ? "bg-fill"
-                      : day.date === dateStr
-                        ? barSolid[domain]
-                        : barFaint[domain]
-                  )}
-                  style={{
-                    height: `max(0.375rem, ${(day.value / max) * 100}%)`,
-                  }}
-                />
-              </button>
-            </li>
-          ))}
+          {values.map((day, index) => {
+            const pct =
+              day.value === 0
+                ? 4
+                : Math.max(4, Math.min(100, (day.value / max) * 100));
+            return (
+              <li key={day.date} className="flex h-full items-end">
+                <button
+                  type="button"
+                  onClick={() => setDate(day.date)}
+                  aria-label={`${formatReadableDate(day.date)}, ${format(day.value)}`}
+                  aria-current={day.date === dateStr ? "date" : undefined}
+                  className="group flex h-full w-full items-end rounded-lg transition duration-150 ease-ios active:scale-95"
+                >
+                  <span
+                    className={cn(
+                      "bar-clip block h-full w-full transition-opacity duration-150 group-hover:opacity-85",
+                      day.value === 0
+                        ? "bg-fill"
+                        : day.date === dateStr
+                          ? barSolid[domain]
+                          : barFaint[domain]
+                    )}
+                    style={
+                      {
+                        "--bar-inset": `${(100 - pct).toFixed(2)}%`,
+                        "--bar-radius": "0.5rem",
+                        animationDelay: `calc(${index} * var(--motion-stagger))`,
+                      } as CSSProperties
+                    }
+                  />
+                </button>
+              </li>
+            );
+          })}
         </ol>
       </div>
       <div
@@ -110,10 +121,14 @@ export function WeekBars({
       </div>
       <Link
         href="/trends"
-        className="mt-3 inline-flex items-center gap-1 self-end text-foot font-semibold text-secondary transition-colors hover:text-label"
+        className="group mt-3 inline-flex items-center gap-1 self-end text-foot font-semibold text-secondary transition-colors duration-150 hover:text-label"
       >
         Trends
-        <CaretRight weight="bold" className="size-3.5" aria-hidden="true" />
+        <CaretRight
+          weight="bold"
+          className="size-3.5 transition-transform duration-200 ease-ios group-hover:translate-x-0.5"
+          aria-hidden="true"
+        />
       </Link>
     </section>
   );

@@ -78,9 +78,15 @@ export function LogMenu({
             key={domain}
             type="button"
             onClick={() => onPick(domain)}
-            className="flex flex-col items-start gap-6 rounded-card bg-group p-4 text-left transition-transform duration-150 active:scale-[0.97]"
+            className="card-interactive group flex flex-col items-start gap-6 rounded-card bg-group p-4 text-left hover:opacity-95 active:scale-[var(--motion-scale-press)]"
           >
-            <IconTile domain={domain} icon={DOMAINS[domain].icon} size="lg" solid />
+            <IconTile
+              domain={domain}
+              icon={DOMAINS[domain].icon}
+              size="lg"
+              solid
+              className="transition-transform duration-200 ease-ios group-hover:scale-105"
+            />
             <span className="text-headline font-semibold">{ACTIONS[domain]}</span>
           </button>
         ))}
@@ -95,7 +101,7 @@ export function LogMenu({
                   type="button"
                   disabled={busy}
                   onClick={() => void item.onSelect()}
-                  className="group flex w-full items-center gap-3 pl-3.5 text-left active:bg-fill disabled:opacity-50"
+                  className="group flex w-full items-center gap-3 pl-3.5 text-left transition-colors duration-150 hover:bg-fill/60 active:bg-fill disabled:opacity-50"
                 >
                   <IconTile domain={item.domain} icon={item.icon} size="sm" />
                   <span className="flex min-h-13 min-w-0 flex-1 items-center gap-3 border-b border-separator pr-3.5 [li:last-child_&]:border-0">

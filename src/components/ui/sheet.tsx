@@ -32,6 +32,7 @@ export function Sheet({
     if (!dialog) return;
     if (open && !dialog.open) {
       dialog.style.removeProperty("--drag");
+      dialog.style.removeProperty("--drag-progress");
       dialog.showModal();
     } else if (!open && dialog.open) {
       dialog.close();
@@ -49,7 +50,9 @@ export function Sheet({
   function handlePointerMove(e: PointerEvent<HTMLDivElement>) {
     if (dragStart.current === null) return;
     const distance = Math.max(0, e.clientY - dragStart.current);
+    const progress = Math.min(1, distance / (DISMISS_DISTANCE * 2.4));
     ref.current?.style.setProperty("--drag", `${distance}px`);
+    ref.current?.style.setProperty("--drag-progress", String(progress));
   }
 
   function handlePointerEnd(e: PointerEvent<HTMLDivElement>) {
@@ -61,6 +64,7 @@ export function Sheet({
       onClose();
     } else {
       ref.current?.style.setProperty("--drag", "0px");
+      ref.current?.style.setProperty("--drag-progress", "0");
     }
   }
 
@@ -93,7 +97,7 @@ export function Sheet({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="-mr-1 flex size-9 items-center justify-center rounded-full bg-fill text-secondary transition-transform active:scale-90"
+            className="-mr-1 flex size-9 items-center justify-center rounded-full bg-fill text-secondary transition duration-150 ease-ios hover:text-label active:scale-90"
           >
             <X weight="bold" className="size-4" aria-hidden="true" />
           </button>
