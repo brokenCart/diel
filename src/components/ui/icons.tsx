@@ -6,6 +6,7 @@ import { ArrowsClockwise } from "@phosphor-icons/react/dist/csr/ArrowsClockwise"
 import { Avocado } from "@phosphor-icons/react/dist/csr/Avocado";
 import { Barbell } from "@phosphor-icons/react/dist/csr/Barbell";
 import { Barcode } from "@phosphor-icons/react/dist/csr/Barcode";
+import { BookOpen } from "@phosphor-icons/react/dist/csr/BookOpen";
 import { BowlFood } from "@phosphor-icons/react/dist/csr/BowlFood";
 import { CalendarBlank } from "@phosphor-icons/react/dist/csr/CalendarBlank";
 import { CaretDown } from "@phosphor-icons/react/dist/csr/CaretDown";
@@ -27,6 +28,7 @@ import { Heartbeat } from "@phosphor-icons/react/dist/csr/Heartbeat";
 import { FishSimple } from "@phosphor-icons/react/dist/csr/FishSimple";
 import { Grains } from "@phosphor-icons/react/dist/csr/Grains";
 import { House } from "@phosphor-icons/react/dist/csr/House";
+import { Info } from "@phosphor-icons/react/dist/csr/Info";
 import { Lightning } from "@phosphor-icons/react/dist/csr/Lightning";
 import { ListChecks } from "@phosphor-icons/react/dist/csr/ListChecks";
 import { MagnifyingGlass } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
@@ -39,6 +41,7 @@ import { PersonSimpleRun } from "@phosphor-icons/react/dist/csr/PersonSimpleRun"
 import { PersonSimpleTaiChi } from "@phosphor-icons/react/dist/csr/PersonSimpleTaiChi";
 import { PintGlass } from "@phosphor-icons/react/dist/csr/PintGlass";
 import { Play } from "@phosphor-icons/react/dist/csr/Play";
+import { PlayCircle } from "@phosphor-icons/react/dist/csr/PlayCircle";
 import { Plus } from "@phosphor-icons/react/dist/csr/Plus";
 import { Repeat } from "@phosphor-icons/react/dist/csr/Repeat";
 import { SoccerBall } from "@phosphor-icons/react/dist/csr/SoccerBall";
@@ -60,6 +63,7 @@ export {
   Avocado,
   Barbell,
   Barcode,
+  BookOpen,
   CalendarBlank,
   CaretDown,
   CaretLeft,
@@ -75,6 +79,7 @@ export {
   FishSimple,
   Grains,
   House,
+  Info,
   ListChecks,
   MagnifyingGlass,
   Minus,
@@ -82,6 +87,7 @@ export {
   PencilSimple,
   PersonSimpleRun,
   Play,
+  PlayCircle,
   Plus,
   Repeat,
   SpeakerHigh,

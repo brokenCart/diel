@@ -2,14 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { messageOf, sendJson } from "@/lib/api-client";
+import { resolveExerciseGuide } from "@/lib/health/exercise-guides";
 import { MUSCLE_GROUPS, MUSCLE_GROUP_LABELS } from "@/lib/health/exercises";
 import type { ExerciseLibraryItemDto } from "@/lib/types";
 import { EXERCISE_CATEGORIES } from "@/lib/validators/exercise";
 import { capitalize } from "@/components/day/entries";
+import { ExerciseGuideContent } from "@/components/exercise/exercise-guide-sheet";
 import { ErrorNote } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Chip, SearchField } from "@/components/ui/form";
-import { Minus, Plus } from "@/components/ui/icons";
+import { Minus, PlayCircle, Plus } from "@/components/ui/icons";
 import { Collapsible, ViewSwap } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
 
@@ -43,6 +45,14 @@ export function ExerciseLibraryPicker({
   const [muscleGroup, setMuscleGroup] = useState<string>("all");
 
   const [adding, setAdding] = useState(false);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (!open) {
+      setPreviewId(null);
+    }
+  }
   const [customName, setCustomName] = useState("");
   const [customCategory, setCustomCategory] = useState(defaultCategory);
   const [customMuscle, setCustomMuscle] = useState<string>("chest");
@@ -212,41 +222,89 @@ export function ExerciseLibraryPicker({
                 No matching exercises
               </p>
             ) : (
-              filtered.map((item) => (
-                <div key={item.id} className="flex items-center gap-2 pr-2">
-                  <button
-                    type="button"
-                    onClick={() => onPick(item)}
-                    className="flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors duration-150 hover:bg-fill active:bg-fill"
-                  >
-                    <span className="min-w-0 truncate text-sub font-semibold">
-                      {item.name}
-                    </span>
-                    <span className="shrink-0 text-foot text-secondary">
-                      {[
-                        item.muscleGroup
-                          ? MUSCLE_GROUP_LABELS[item.muscleGroup] ??
-                            capitalize(item.muscleGroup)
-                          : null,
-                        item.equipment,
-                        item.isCustom ? "Custom" : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  </button>
-                  {item.isCustom ? (
-                    <button
-                      type="button"
-                      aria-label={`Delete custom exercise ${item.name}`}
-                      onClick={() => void deleteCustomExercise(item.id)}
-                      className="flex size-6 shrink-0 items-center justify-center rounded-full bg-red-500 text-white transition duration-150 ease-ios hover:opacity-90 active:scale-90"
-                    >
-                      <Minus weight="bold" className="size-3" aria-hidden="true" />
-                    </button>
-                  ) : null}
-                </div>
-              ))
+              filtered.map((item) => {
+                const resolved = resolveExerciseGuide(item.name, {
+                  muscleGroup: item.muscleGroup,
+                  category: item.category,
+                });
+                const previewOpen = previewId === item.id;
+                return (
+                  <div key={item.id}>
+                    <div className="flex items-center gap-1.5 pr-2">
+                      <button
+                        type="button"
+                        onClick={() => onPick(item)}
+                        className="flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors duration-150 hover:bg-fill active:bg-fill"
+                      >
+                        <span className="min-w-0 truncate text-sub font-semibold">
+                          {item.name}
+                        </span>
+                        <span className="shrink-0 text-foot text-secondary">
+                          {[
+                            item.muscleGroup
+                              ? MUSCLE_GROUP_LABELS[item.muscleGroup] ??
+                                capitalize(item.muscleGroup)
+                              : null,
+                            item.equipment,
+                            item.isCustom ? "Custom" : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      </button>
+                      {resolved ? (
+                        <button
+                          type="button"
+                          aria-label={`Form guide for ${item.name}`}
+                          aria-expanded={previewOpen}
+                          onClick={() =>
+                            setPreviewId((curr) =>
+                              curr === item.id ? null : item.id
+                            )
+                          }
+                          className={cn(
+                            "flex size-7 shrink-0 items-center justify-center rounded-full transition duration-150 ease-ios active:scale-90",
+                            previewOpen
+                              ? "bg-orange-500/15 text-exercise"
+                              : "bg-fill text-secondary hover:text-label"
+                          )}
+                        >
+                          <PlayCircle
+                            weight={previewOpen ? "fill" : "bold"}
+                            className="size-3.5"
+                            aria-hidden="true"
+                          />
+                        </button>
+                      ) : null}
+                      {item.isCustom ? (
+                        <button
+                          type="button"
+                          aria-label={`Delete custom exercise ${item.name}`}
+                          onClick={() => void deleteCustomExercise(item.id)}
+                          className="flex size-6 shrink-0 items-center justify-center rounded-full bg-red-500 text-white transition duration-150 ease-ios hover:opacity-90 active:scale-90"
+                        >
+                          <Minus weight="bold" className="size-3" aria-hidden="true" />
+                        </button>
+                      ) : null}
+                    </div>
+                    {resolved ? (
+                      <Collapsible open={previewOpen} exitMs={200}>
+                        <div className="border-t border-separator p-3">
+                          <ExerciseGuideContent
+                            guide={resolved.guide}
+                            isFallback={resolved.isFallback}
+                            subjectName={item.name}
+                            compact
+                            paused={!previewOpen}
+                            onAction={() => onPick(item)}
+                            actionLabel="Use exercise"
+                          />
+                        </div>
+                      </Collapsible>
+                    ) : null}
+                  </div>
+                );
+              })
             )}
           </div>
         )}

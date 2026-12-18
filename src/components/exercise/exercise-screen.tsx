@@ -2,6 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { messageOf, sendJson } from "@/lib/api-client";
+import {
+  resolveExerciseGuide,
+  type ExerciseGuide,
+} from "@/lib/health/exercise-guides";
 import { formatReadableDate } from "@/lib/health/dates";
 import {
   formatDistance,
@@ -25,6 +29,11 @@ import { Screen } from "@/components/day/screen";
 import { Streak } from "@/components/day/streak";
 import { WeekBars } from "@/components/day/week-bars";
 import { useLog } from "@/components/log/log-provider";
+import { ExerciseGuideSection } from "@/components/exercise/exercise-guide-section";
+import {
+  ExerciseGuideSheet,
+  type GuideSheetEntry,
+} from "@/components/exercise/exercise-guide-sheet";
 import { Figure, withSmallUnits } from "@/components/ui/figure";
 import {
   CATEGORY_ICONS,
@@ -32,6 +41,7 @@ import {
   Minus,
   PencilSimple,
   PersonSimpleRun,
+  PlayCircle,
   Plus,
   Trophy,
 } from "@/components/ui/icons";
@@ -225,18 +235,35 @@ function Templates({ templates }: { templates: WorkoutTemplateDto[] }) {
 function RecordRow({
   record,
   unitSystem,
+  onOpenGuide,
 }: {
   record: PersonalRecordDto;
   unitSystem: UnitSystem;
+  onOpenGuide: (name: string) => void;
 }) {
+  const hasGuide = Boolean(
+    resolveExerciseGuide(record.exerciseName, { category: "strength" })
+  );
   return (
     <li className="flex items-center justify-between gap-3 px-4 py-3">
       <div className="flex min-w-0 items-center gap-3">
         <IconTile domain="exercise" icon={Trophy} size="md" />
         <div className="min-w-0">
-          <p className="truncate text-headline font-semibold">
-            {record.exerciseName}
-          </p>
+          <div className="flex items-center gap-1.5">
+            <p className="truncate text-headline font-semibold">
+              {record.exerciseName}
+            </p>
+            {hasGuide ? (
+              <button
+                type="button"
+                aria-label={`Form guide for ${record.exerciseName}`}
+                onClick={() => onOpenGuide(record.exerciseName)}
+                className="flex size-6 shrink-0 items-center justify-center rounded-full bg-fill text-secondary transition duration-150 ease-ios hover:text-exercise active:scale-90"
+              >
+                <PlayCircle weight="fill" className="size-3.5" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
           <p className="text-foot text-secondary">
             {formatReadableDate(record.achievedAt.slice(0, 10))} ·{" "}
             {record.totalSets} {record.totalSets === 1 ? "set" : "sets"}
@@ -262,9 +289,11 @@ function RecordRow({
 function PersonalRecords({
   records,
   unitSystem,
+  onOpenGuide,
 }: {
   records: PersonalRecordDto[];
   unitSystem: UnitSystem;
+  onOpenGuide: (name: string) => void;
 }) {
   const [showAll, setShowAll] = useState(false);
   if (records.length === 0) return null;
@@ -294,6 +323,7 @@ function PersonalRecords({
               key={record.exerciseName}
               record={record}
               unitSystem={unitSystem}
+              onOpenGuide={onOpenGuide}
             />
           ))}
         </ul>
@@ -305,6 +335,7 @@ function PersonalRecords({
                   key={record.exerciseName}
                   record={record}
                   unitSystem={unitSystem}
+                  onOpenGuide={onOpenGuide}
                 />
               ))}
             </ul>
@@ -326,9 +357,11 @@ function groupSets(sets: WorkoutSetDto[]): [string, WorkoutSetDto[]][] {
 function WorkoutDetail({
   log,
   unitSystem,
+  onOpenGuide,
 }: {
   log: ExerciseLogDto;
   unitSystem: UnitSystem;
+  onOpenGuide: (name: string, category?: string) => void;
 }) {
   const volumeKg = computeWorkoutVolumeKg(log.sets);
   const facts = [
@@ -342,10 +375,30 @@ function WorkoutDetail({
       <p className="text-foot text-secondary">{facts.join(" · ")}</p>
       {log.sets.length > 0 ? (
         <dl className="mt-3 space-y-3">
-          {groupSets(log.sets).map(([name, sets]) => (
-            <div key={name}>
-              <dt className="text-sub font-semibold">{name}</dt>
-              <dd className="mt-1.5 flex flex-wrap gap-1.5">
+          {groupSets(log.sets).map(([name, sets]) => {
+            const hasGuide = Boolean(
+              resolveExerciseGuide(name, { category: log.category })
+            );
+            return (
+              <div key={name}>
+                <dt className="flex items-center gap-1.5 text-sub font-semibold">
+                  <span>{name}</span>
+                  {hasGuide ? (
+                    <button
+                      type="button"
+                      aria-label={`Form guide for ${name}`}
+                      onClick={() => onOpenGuide(name, log.category)}
+                      className="flex size-5 items-center justify-center rounded-full bg-fill text-secondary transition duration-150 ease-ios hover:text-exercise active:scale-90"
+                    >
+                      <PlayCircle
+                        weight="fill"
+                        className="size-3.5"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  ) : null}
+                </dt>
+                <dd className="mt-1.5 flex flex-wrap gap-1.5">
                 {sets.map((set) => (
                   <span
                     key={set.id}
@@ -377,7 +430,8 @@ function WorkoutDetail({
                 ))}
               </dd>
             </div>
-          ))}
+            );
+          })}
         </dl>
       ) : null}
     </>
@@ -388,6 +442,24 @@ export function ExerciseScreen() {
   const { unitSystem, templates, data } = useDay();
   const { openLog } = useLog();
   const [records, setRecords] = useState<PersonalRecordDto[]>([]);
+  const [activeGuide, setActiveGuide] = useState<GuideSheetEntry | null>(null);
+
+  function openGuideByName(name: string, category?: string) {
+    const resolved = resolveExerciseGuide(name, { category });
+    if (!resolved) return;
+    setActiveGuide({
+      guide: resolved.guide,
+      isFallback: resolved.isFallback,
+      title: resolved.isFallback ? name : resolved.guide.name,
+    });
+  }
+
+  function logFromGuide(guide: ExerciseGuide) {
+    setActiveGuide(null);
+    openLog("exercise", {
+      exercise: { name: guide.name, category: guide.category },
+    });
+  }
 
   useEffect(() => {
     if (!data) return;
@@ -410,50 +482,72 @@ export function ExerciseScreen() {
   }, [data]);
 
   return (
-    <Screen title="Exercise" domain="exercise">
-      {(dayData) => {
-        const { logs } = dayData.summary.exercise;
-        return (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
-              <ExerciseHero data={dayData} />
-              <FlowItem index={2} className="flex flex-col">
-                <WeekBars
-                  domain="exercise"
-                  className="flex-1"
-                  values={dayData.week.map((day) => ({
-                    date: day.date,
-                    value: day.exerciseMinutes,
-                  }))}
-                  goal={dayData.summary.exercise.goalMinutes}
-                  format={formatDuration}
+    <>
+      <Screen title="Exercise" domain="exercise">
+        {(dayData) => {
+          const { logs } = dayData.summary.exercise;
+          return (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
+                <ExerciseHero data={dayData} />
+                <FlowItem index={2} className="flex flex-col">
+                  <WeekBars
+                    domain="exercise"
+                    className="flex-1"
+                    values={dayData.week.map((day) => ({
+                      date: day.date,
+                      value: day.exerciseMinutes,
+                    }))}
+                    goal={dayData.summary.exercise.goalMinutes}
+                    format={formatDuration}
+                  />
+                </FlowItem>
+              </div>
+              <FlowItem index={3}>
+                <Templates templates={templates} />
+              </FlowItem>
+              <FlowItem index={4}>
+                <EntryList
+                  title="Workouts"
+                  entries={logs.map(exerciseEntry)}
+                  emptyText="No workouts logged"
+                  addLabel="Log workout"
+                  onAdd={() => openLog("exercise")}
+                  renderDetail={(entry) => {
+                    const log = logs.find((item) => item.id === entry.id);
+                    return log ? (
+                      <WorkoutDetail
+                        log={log}
+                        unitSystem={unitSystem}
+                        onOpenGuide={openGuideByName}
+                      />
+                    ) : null;
+                  }}
+                />
+              </FlowItem>
+              <FlowItem index={5}>
+                <ExerciseGuideSection
+                  onSelect={(guide) =>
+                    setActiveGuide({ guide, isFallback: false })
+                  }
+                />
+              </FlowItem>
+              <FlowItem index={6}>
+                <PersonalRecords
+                  records={records}
+                  unitSystem={unitSystem}
+                  onOpenGuide={(name) => openGuideByName(name, "strength")}
                 />
               </FlowItem>
             </div>
-            <FlowItem index={3}>
-              <Templates templates={templates} />
-            </FlowItem>
-            <FlowItem index={4}>
-              <EntryList
-                title="Workouts"
-                entries={logs.map(exerciseEntry)}
-                emptyText="No workouts logged"
-                addLabel="Log workout"
-                onAdd={() => openLog("exercise")}
-                renderDetail={(entry) => {
-                  const log = logs.find((item) => item.id === entry.id);
-                  return log ? (
-                    <WorkoutDetail log={log} unitSystem={unitSystem} />
-                  ) : null;
-                }}
-              />
-            </FlowItem>
-            <FlowItem index={5}>
-              <PersonalRecords records={records} unitSystem={unitSystem} />
-            </FlowItem>
-          </div>
-        );
-      }}
-    </Screen>
+          );
+        }}
+      </Screen>
+      <ExerciseGuideSheet
+        entry={activeGuide}
+        onClose={() => setActiveGuide(null)}
+        onLogExercise={logFromGuide}
+      />
+    </>
   );
 }
