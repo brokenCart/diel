@@ -48,7 +48,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       suppressHydrationWarning
       className={inter.variable}
     >
-      <body className="min-h-dvh bg-canvas font-sans text-label">
+      <body suppressHydrationWarning className="min-h-dvh bg-canvas font-sans text-label">
         <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>
