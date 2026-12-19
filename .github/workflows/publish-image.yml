@@ -1,4 +1,4 @@
-name: Publish container image
+name: Publish and deploy
 
 on:
   push:
@@ -13,6 +13,8 @@ permissions:
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
 
     steps:
       - name: Checkout repository
@@ -38,6 +40,7 @@ jobs:
             type=sha,prefix=sha-
 
       - name: Build and push image
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -47,3 +50,48 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  deploy:
+    needs: build-and-push
+    # Azure only trusts tokens issued for main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+    concurrency:
+      group: deploy-production
+    env:
+      APP: diel
+      RESOURCE_GROUP: diel-rg
+
+    steps:
+      - name: Log in to Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy image
+        env:
+          IMAGE: ghcr.io/brokencart/diel@${{ needs.build-and-push.outputs.digest }}
+        run: |
+          az containerapp update --name "$APP" --resource-group "$RESOURCE_GROUP" \
+            --image "$IMAGE" --output none
+
+      - name: Wait for the new revision
+        run: |
+          for _ in $(seq 60); do
+            read -r latest ready fqdn < <(az containerapp show \
+              --name "$APP" --resource-group "$RESOURCE_GROUP" --output tsv \
+              --query "[properties.latestRevisionName, properties.latestReadyRevisionName, properties.configuration.ingress.fqdn] | join(' ', @)")
+            if [ -n "$latest" ] && [ "$latest" = "$ready" ]; then
+              echo "Revision $latest is ready"
+              curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 60 "https://$fqdn/api/health"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Revision $latest did not become ready. The previous revision is still serving traffic."
+          exit 1
