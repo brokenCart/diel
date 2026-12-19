@@ -1,4 +1,5 @@
 import { classifyActivity } from "./activities";
+import { clampExternalId } from "./ids";
 import { buildSleepRecords, type SleepSegment, type SleepStage } from "./sleep-sessions";
 import type { ImportRecord, ParserOutput } from "./types";
 import { convert, mealTypeAt, minutesBetween, parseInstant, plus, roundOrNull } from "./values";
@@ -158,14 +159,14 @@ export class AppleHealthParser {
     const start = parseInstant(attributes.startDate);
     const end = parseInstant(attributes.endDate);
     if (Number.isNaN(start)) return;
+    const rawDuration = convert("duration", attributes.duration, attributes.durationUnit);
     const minutes =
-      convert("duration", attributes.duration, attributes.durationUnit) ??
-      minutesBetween(start, end);
+      rawDuration !== null && rawDuration > 0 ? rawDuration : minutesBetween(start, end);
     const type = (attributes.workoutActivityType ?? "").replace("HKWorkoutActivityType", "");
     const startedAt = new Date(start).toISOString();
     this.records.push({
       domain: "exercise",
-      externalId: `workout:${type}:${startedAt}`,
+      externalId: clampExternalId(`workout:${type}:${startedAt}`),
       data: {
         ...classifyActivity(type === "Other" ? "Workout" : type),
         durationMinutes: Math.round(minutes),

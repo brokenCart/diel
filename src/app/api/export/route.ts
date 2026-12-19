@@ -16,6 +16,7 @@ import {
   workoutTemplates,
 } from "@/db/schema";
 import { toCsv } from "@/lib/health/export";
+import { formatVolume, type UnitSystem } from "@/lib/health/units";
 import { requireApiSession } from "@/lib/session";
 import { ensureUserPreferences, toPublicPreferences } from "@/lib/user-defaults";
 
@@ -48,7 +49,8 @@ export async function GET(request: Request) {
     db
       .select()
       .from(waterPresets)
-      .where(and(eq(waterPresets.userId, userId), isNull(waterPresets.deletedAt))),
+      .where(and(eq(waterPresets.userId, userId), isNull(waterPresets.deletedAt)))
+      .orderBy(asc(waterPresets.sortOrder)),
     db
       .select()
       .from(waterLogs)
@@ -71,7 +73,8 @@ export async function GET(request: Request) {
     db
       .select()
       .from(workoutSets)
-      .where(and(eq(workoutSets.userId, userId), isNull(workoutSets.deletedAt))),
+      .where(and(eq(workoutSets.userId, userId), isNull(workoutSets.deletedAt)))
+      .orderBy(asc(workoutSets.setNumber)),
     db
       .select()
       .from(sleepLogs)
@@ -125,13 +128,15 @@ export async function GET(request: Request) {
       notes: string;
     };
 
+    const unitSystem: UnitSystem =
+      prefs.unitSystem === "imperial" ? "imperial" : "metric";
     const rows: ExportRow[] = [
       ...water.map((w) => ({
         domain: "water",
         timestamp: w.loggedAt.toISOString(),
         title: w.beverageType,
-        primaryValue: `${w.amountMl} ml`,
-        secondaryValue: `${w.effectiveMl} effective ml`,
+        primaryValue: formatVolume(w.amountMl, unitSystem),
+        secondaryValue: `${formatVolume(w.effectiveMl, unitSystem)} effective`,
         notes: w.notes ?? "",
       })),
       ...food.map((f) => ({

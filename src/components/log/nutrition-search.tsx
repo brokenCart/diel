@@ -37,12 +37,18 @@ const emptySubscribe = () => () => {};
 
 export function NutritionSearch({
   onSelect,
+  sheetOpen = true,
 }: {
   onSelect: (item: NutritionItemDto) => void;
+  sheetOpen?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [barcodeMode, setBarcodeMode] = useState(false);
   const [source, setSource] = useState<NutritionSearchSource>("all");
+  const sourceRef = useRef<NutritionSearchSource>(source);
+  useEffect(() => {
+    sourceRef.current = source;
+  }, [source]);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +57,7 @@ export function NutritionSearch({
   const [partialError, setPartialError] = useState<string | null>(null);
   const [items, setItems] = useState<NutritionItemDto[]>([]);
   const [scanning, setScanning] = useState(false);
+  const [startingCamera, setStartingCamera] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
   const [lastScanError, setLastScanError] = useState<string | null>(null);
   if (scanError && scanError !== lastScanError) setLastScanError(scanError);
@@ -82,8 +89,27 @@ export function NutritionSearch({
       }
       streamRef.current = null;
     }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setStartingCamera(false);
     setScanning(false);
   }, []);
+
+  useEffect(() => {
+    if (!sheetOpen) {
+      // Stop camera hardware on the same tick the sheet closes.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      stopCamera();
+    }
+  }, [sheetOpen, stopCamera]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!scanning || !video || !streamRef.current) return;
+    video.srcObject = streamRef.current;
+    void video.play().catch(() => {});
+  }, [scanning]);
 
   useEffect(() => {
     return () => {
@@ -199,11 +225,14 @@ export function NutritionSearch({
   }
 
   async function startCamera() {
+    if (startingCamera) return;
     setScanError(null);
+    setStartingCamera(true);
     const session = ++scanSessionRef.current;
     try {
       if (!isCameraScanningSupported()) {
         setScanError("Barcode camera scanning is not supported on this browser");
+        setStartingCamera(false);
         return;
       }
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -215,16 +244,8 @@ export function NutritionSearch({
       }
 
       streamRef.current = stream;
+      setStartingCamera(false);
       setScanning(true);
-
-      // Attach stream after video mounts.
-      window.requestAnimationFrame(() => {
-        if (session !== scanSessionRef.current) return;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          void videoRef.current.play().catch(() => {});
-        }
-      });
 
       const decode = await createFrameBarcodeDecoder();
       if (session !== scanSessionRef.current) return;
@@ -241,7 +262,7 @@ export function NutritionSearch({
             stopCamera();
             setBarcodeMode(true);
             setQuery(digits);
-            void executeSearch(digits, true, source);
+            void executeSearch(digits, true, sourceRef.current);
           })
           .catch(() => {})
           .finally(() => {
@@ -261,7 +282,7 @@ export function NutritionSearch({
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
-        <label className="flex h-12 min-w-0 flex-1 cursor-text items-center gap-2.5 rounded-2xl bg-group px-3.5 focus-within:ring-2 focus-within:ring-sky-500/40">
+        <label className="flex h-12 min-w-0 flex-1 cursor-text items-center gap-2.5 rounded-2xl bg-group px-3.5 focus-within:ring-2 focus-within:ring-water">
           {barcodeMode ? (
             <Barcode weight="bold" className="size-5 shrink-0 text-secondary" aria-hidden="true" />
           ) : (
@@ -300,13 +321,19 @@ export function NutritionSearch({
               type="button"
               aria-label="Clear search"
               onClick={() => {
+                if (debounceRef.current !== null) {
+                  window.clearTimeout(debounceRef.current);
+                  debounceRef.current = null;
+                }
+                abortRef.current?.abort();
+                setLoading(false);
                 setQuery("");
                 setItems([]);
                 setSearched(false);
                 setError(null);
                 setPartialError(null);
               }}
-              className="flex size-7 shrink-0 items-center justify-center rounded-full bg-fill text-secondary transition duration-150 ease-ios hover:text-label active:scale-90"
+              className="relative flex size-7 shrink-0 items-center justify-center rounded-full bg-fill text-secondary transition duration-150 ease-ios after:absolute after:-inset-2 hover:text-label active:scale-[var(--motion-scale-press)]"
             >
               <X weight="bold" className="size-3.5" aria-hidden="true" />
             </button>
@@ -343,8 +370,17 @@ export function NutritionSearch({
               key={option.value}
               selected={source === option.value}
               onClick={() => {
+                if (debounceRef.current !== null) {
+                  window.clearTimeout(debounceRef.current);
+                  debounceRef.current = null;
+                }
                 setSource(option.value);
-                if (query.trim().length >= 2) {
+                const trimmed = query.trim();
+                const digits = normalizeBarcode(trimmed);
+                const ready = barcodeMode
+                  ? digits.length >= 6 && digits.length <= 14
+                  : trimmed.length >= 2;
+                if (ready) {
                   void executeSearch(query, barcodeMode, option.value);
                 }
               }}
@@ -356,10 +392,11 @@ export function NutritionSearch({
         {canScanBarcode ? (
           <Button
             variant="quiet"
+            disabled={startingCamera}
             onClick={() => (scanning ? stopCamera() : void startCamera())}
           >
             <Barcode weight="bold" className="size-4" aria-hidden="true" />
-            {scanning ? "Stop camera" : "Scan"}
+            {startingCamera ? "Starting" : scanning ? "Stop camera" : "Scan"}
           </Button>
         ) : null}
       </div>

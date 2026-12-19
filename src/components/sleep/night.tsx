@@ -83,7 +83,7 @@ export function SleepSpan({
             <span
               key={stage.key}
               className={cn(
-                "origin-left animate-bar-x transition-[width,opacity] duration-500 ease-ios",
+                "origin-left animate-bar-x transition-[opacity] duration-500 ease-ios motion-reduce:transition-none",
                 stage.className
               )}
               style={{ width: `${(stage.minutes / total) * 100}%` }}

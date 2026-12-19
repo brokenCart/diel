@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentProps, KeyboardEvent, ReactNode } from "react";
+import { useRef, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { CaretUpDown, MagnifyingGlass, X, type Icon } from "./icons";
 
@@ -49,7 +49,7 @@ export function FieldRow({
   return (
     <label
       htmlFor={id}
-      className="flex min-h-12 cursor-text items-center gap-3 px-4 transition-colors duration-150 focus-within:bg-fill has-aria-invalid:bg-destructive/10"
+      className="flex min-h-12 cursor-text items-center gap-3 px-4 transition-colors duration-150 focus-within:bg-fill focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-water has-aria-invalid:bg-destructive/10"
     >
       <span className="shrink-0 text-headline">{label}</span>
       <input
@@ -103,7 +103,7 @@ export function PickerPill({
       type="button"
       aria-expanded={open}
       className={cn(
-        "h-9 shrink-0 whitespace-nowrap rounded-xl px-3 text-sub font-medium tabular-nums transition duration-150 ease-ios active:scale-95 max-[359px]:px-2",
+        "h-9 shrink-0 whitespace-nowrap rounded-xl px-3 text-sub font-medium tabular-nums transition duration-150 ease-ios active:scale-[var(--motion-scale-press)] max-[359px]:px-2",
         open ? "bg-label text-inverse" : "bg-fill hover:bg-fill/80",
         className
       )}
@@ -121,10 +121,15 @@ export function SearchField({
   value: string;
   onValueChange: (next: string) => void;
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
   return (
-    <label
+    <div
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest("button")) return;
+        inputRef.current?.focus();
+      }}
       className={cn(
-        "flex h-11 min-w-0 cursor-text items-center gap-2 rounded-2xl px-3 transition-shadow duration-150 focus-within:ring-2 focus-within:ring-sky-500/40",
+        "flex h-11 min-w-0 cursor-text items-center gap-2 rounded-2xl px-3 transition-shadow duration-150 focus-within:ring-2 focus-within:ring-water",
         className
       )}
     >
@@ -134,6 +139,7 @@ export function SearchField({
         aria-hidden="true"
       />
       <input
+        ref={inputRef}
         type="search"
         autoComplete="off"
         value={value}
@@ -145,19 +151,22 @@ export function SearchField({
         <button
           type="button"
           aria-label="Clear search"
-          onClick={() => onValueChange("")}
-          className="flex size-7 shrink-0 animate-pill-in items-center justify-center rounded-full bg-fill text-secondary transition duration-150 ease-ios hover:text-label active:scale-90"
+          onClick={() => {
+            onValueChange("");
+            inputRef.current?.focus();
+          }}
+          className="relative flex size-7 shrink-0 animate-pill-in items-center justify-center rounded-full bg-fill text-secondary transition duration-150 ease-ios after:absolute after:-inset-2 hover:text-label active:scale-[var(--motion-scale-press)]"
         >
           <X weight="bold" className="size-3.5" aria-hidden="true" />
         </button>
       ) : null}
-    </label>
+    </div>
   );
 }
 
 /** Follows its `peer` checkbox. */
 const SWITCH_TRACK =
-  "relative h-8 w-13 shrink-0 rounded-full bg-fill outline-offset-2 transition-colors duration-200 after:absolute after:left-0.5 after:top-0.5 after:size-7 after:rounded-full after:bg-white after:shadow-[0_2px_6px_rgba(0,0,0,0.2)] after:transition-transform after:duration-200 after:ease-ios peer-checked:bg-emerald-500 peer-checked:after:translate-x-5 peer-focus-visible:outline-2 peer-focus-visible:outline-sky-500";
+  "relative h-8 w-13 shrink-0 rounded-full bg-fill outline-offset-2 transition-colors duration-200 after:absolute after:left-0.5 after:top-0.5 after:size-7 after:rounded-full after:bg-white after:shadow-[0_2px_6px_rgba(0,0,0,0.2)] after:transition-transform after:duration-200 after:ease-ios motion-reduce:after:transition-none peer-checked:bg-emerald-500 peer-checked:after:translate-x-5 peer-focus-visible:outline-2 peer-focus-visible:outline-water";
 
 /** A switch on its own, for rows where the label does something else. */
 export function Switch({
@@ -170,7 +179,7 @@ export function Switch({
   onChange: (next: boolean) => void;
 }) {
   return (
-    <label className="flex shrink-0 items-center">
+    <label className="relative flex shrink-0 items-center py-1.5 px-1 -my-1.5 -mx-1">
       <input
         type="checkbox"
         role="switch"
@@ -252,7 +261,7 @@ export function Segmented<T extends string>({
       {activeIndex >= 0 ? (
         <span
           aria-hidden="true"
-          className="absolute inset-y-1 left-1 rounded-full bg-thumb shadow-[0_2px_8px_rgba(0,0,0,0.12)] transition-transform duration-300 ease-ios"
+          className="absolute inset-y-1 left-1 rounded-full bg-thumb shadow-[0_2px_8px_rgba(0,0,0,0.12)] transition-transform duration-300 ease-ios motion-reduce:transition-none"
           style={{
             width: `calc((100% - 0.5rem) / ${options.length})`,
             transform: `translateX(${activeIndex * 100}%)`,
@@ -291,6 +300,8 @@ export function HeroNumberInput({
   value,
   onChange,
   step = "any",
+  min = 0,
+  max,
   placeholder,
   className,
 }: {
@@ -301,27 +312,30 @@ export function HeroNumberInput({
   value: string;
   onChange: (next: string) => void;
   step?: string;
+  min?: number;
+  max?: number;
   className?: string;
 }) {
   return (
     <label
       htmlFor={id}
-      className="flex cursor-text items-baseline justify-center gap-1.5"
+      className="mx-auto flex w-fit max-w-full cursor-text items-baseline justify-center gap-1.5 rounded-2xl px-2 py-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-water"
     >
       <span className="sr-only">{label}</span>
       <input
         id={id}
         type="number"
         inputMode="decimal"
-        min={0}
+        min={min}
+        max={max}
         step={step}
         required
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        style={{ width: `${Math.max(1, value.length) * 0.66 + 0.1}em` }}
+        style={{ width: `${Math.max(1, (value || placeholder || "").length) * 0.66 + 0.1}em` }}
         className={cn(
-          "max-w-[60vw] bg-transparent text-center text-hero font-bold tabular-nums outline-none placeholder:opacity-40",
+          "max-w-[60vw] bg-transparent text-center text-hero font-bold tabular-nums outline-none placeholder:opacity-60",
           className
         )}
       />

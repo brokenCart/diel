@@ -99,7 +99,9 @@ function useGoal({
         ? (Math.floor(steps + 1e-6) + 1) * step
         : (Math.ceil(steps - 1e-6) - 1) * step;
     setTyped(null);
-    pick(toStored(Math.min(max, Math.max(min, next))), STEP_SAVE_DELAY_MS);
+    const nextStored = toStored(Math.min(max, Math.max(min, next)));
+    if (nextStored === stored) return;
+    pick(nextStored, STEP_SAVE_DELAY_MS);
   }
 
   function commitTyped() {
@@ -289,10 +291,17 @@ function WaterGoal({ prefs, save }: GoalProps) {
             <NumberRow
               id="pref-hydration-rate"
               label="Extra water"
-              unit="ml/min"
-              min={0}
-              max={100}
-              step={1}
+              unit={imperial ? "fl oz/hr" : "ml/min"}
+              {...(imperial
+                ? {
+                    min: 0,
+                    max: 203,
+                    step: 2,
+                    toShown: (ml: number) =>
+                      Math.round(((ml * 60) / 29.5735) * 10) / 10,
+                    toStored: (oz: number) => Math.round((oz * 29.5735) / 60),
+                  }
+                : { min: 0, max: 100, step: 1 })}
               value={rate}
               onSave={(next) => save({ hydrationMlPerExerciseMin: next })}
             />

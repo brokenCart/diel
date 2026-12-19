@@ -103,6 +103,8 @@ export function AiCoachSection({ anchorDate }: { anchorDate: string }) {
   const [insights, setInsights] = useState<AiInsightDto[]>([]);
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [offline, setOffline] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadKey, setLoadKey] = useState(0);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
@@ -117,7 +119,11 @@ export function AiCoachSection({ anchorDate }: { anchorDate: string }) {
       try {
         const res = await fetch("/api/ai/insights", { cache: "no-store" });
         if (!res.ok) {
-          if (active) setOffline(true);
+          const body = (await res.json().catch(() => ({}))) as { error?: string };
+          if (active) {
+            setOffline(false);
+            setLoadError(body.error || "Could not load Health Coach reviews");
+          }
           return;
         }
         const body = (await res.json()) as AiInsightsResponseDto;
@@ -125,15 +131,19 @@ export function AiCoachSection({ anchorDate }: { anchorDate: string }) {
           setInsights(body.insights);
           setConfigured(body.configured);
           setOffline(false);
+          setLoadError(null);
         }
       } catch {
-        if (active) setOffline(true);
+        if (active) {
+          setOffline(true);
+          setLoadError(null);
+        }
       }
     })();
     return () => {
       active = false;
     };
-  }, []);
+  }, [loadKey]);
 
   async function handleGenerate() {
     setGenerating(true);
@@ -141,16 +151,30 @@ export function AiCoachSection({ anchorDate }: { anchorDate: string }) {
     setError(null);
     try {
       const tzOffset = new Date().getTimezoneOffset();
-      const body = await sendJson<{ insights: AiInsightDto[] }>(
-        "/api/ai/insights",
-        "POST",
-        "Could not generate review",
-        { date: anchorDate, tzOffset }
-      );
-      setInsights((prev) => [...body.insights, ...prev]);
+      const res = await fetch("/api/ai/insights", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ date: anchorDate, tzOffset }),
+      });
+      const body = (await res.json().catch(() => ({}))) as Partial<{
+        insights: AiInsightDto[];
+        error: string;
+      }>;
+      if (!res.ok) {
+        if (res.status === 422) {
+          setConfigured(false);
+          setCanRetry(false);
+        }
+        throw new Error(body.error || "Could not generate review");
+      }
+      setInsights((prev) => [...(body.insights ?? []), ...prev]);
       setOffline(false);
     } catch (err) {
-      setError(messageOf(err, "Could not generate review"));
+      setError(
+        err instanceof TypeError
+          ? "Could not generate review. Check your connection."
+          : messageOf(err, "Could not generate review")
+      );
     } finally {
       setGenerating(false);
     }
@@ -214,10 +238,21 @@ export function AiCoachSection({ anchorDate }: { anchorDate: string }) {
         ) : null}
       </Collapsible>
 
-      {offline && insights.length === 0 ? (
+      {loadError && insights.length === 0 ? (
+        <ErrorNote
+          onRetry={() => {
+            setLoadError(null);
+            setLoadKey((k) => k + 1);
+          }}
+        >
+          {loadError}
+        </ErrorNote>
+      ) : offline && insights.length === 0 ? (
         <div className="rounded-card bg-surface px-5 py-6 text-center text-sub text-secondary">
           Connect to generate a review.
         </div>
+      ) : configured === null && insights.length === 0 ? (
+        <div aria-busy="true" aria-label="Loading Health Coach" className="h-24 animate-pulse rounded-card bg-fill" />
       ) : configured === false ? (
         <div className="flex flex-col items-center gap-3 rounded-card bg-surface px-5 py-6 text-center">
           <p className="text-sub text-secondary">

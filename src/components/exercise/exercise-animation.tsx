@@ -373,7 +373,7 @@ export function ExerciseFigureSvg({
           spec.fill === "water" || spec.fill === "exercise"
             ? "var(--exercise)"
             : spec.fill === "card"
-            ? "var(--card)"
+            ? "var(--surface)"
             : "var(--fill)";
         const fillOpacity = spec.fill === "water" ? 0.14 : spec.fill === "wall" ? 0.6 : 1;
         drawList.push({
@@ -428,7 +428,7 @@ export function ExerciseFigureSvg({
           spec.fill === "exercise"
             ? "var(--exercise)"
             : spec.fill === "card"
-            ? "var(--card)"
+            ? "var(--surface)"
             : spec.fill === "fill"
             ? "var(--fill)"
             : "var(--secondary)";
@@ -473,7 +473,7 @@ export function ExerciseFigureSvg({
             <polygon
               key={baseKey}
               points={poly.pointsAttr}
-              fill={isHold || isPlate ? "var(--exercise)" : "var(--card)"}
+              fill={isHold || isPlate ? "var(--exercise)" : "var(--surface)"}
               fillOpacity={isHold ? 0.8 : isPlate ? 0.82 : 0.9}
               stroke={isPlate ? "var(--exercise)" : "var(--secondary)"}
               strokeWidth={(isPlate ? 1.4 : 2) * center2.scale}
@@ -876,10 +876,25 @@ export function ExerciseAnimation({
     setTweenTarget(target);
   }
 
+  useEffect(() => {
+    function clearDrag() {
+      if (dragRef.current === null) return;
+      dragRef.current = null;
+      setIsDragging(false);
+    }
+    window.addEventListener("blur", clearDrag);
+    return () => window.removeEventListener("blur", clearDrag);
+  }, []);
+
   function handlePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+    if (!e.isPrimary || dragRef.current !== null) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
     setTweenTarget(null);
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Capture may be refused on synthetic or cancelled pointers.
+    }
     dragRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
@@ -919,13 +934,13 @@ export function ExerciseAnimation({
   function handlePointerEnd(e: ReactPointerEvent<HTMLDivElement>) {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== e.pointerId) return;
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     const wasTap = !drag.moved;
     dragRef.current = null;
     setIsDragging(false);
-    if (wasTap) {
+    if (e.type === "pointerup" && wasTap) {
       togglePlay();
     }
   }
@@ -997,7 +1012,7 @@ export function ExerciseAnimation({
     }
   }
 
-  const sliderPercent = Math.round(t * 1000);
+  const sliderPercent = Math.min(100, Math.max(0, Math.round(t * 100)));
 
   return (
     <div
@@ -1015,8 +1030,9 @@ export function ExerciseAnimation({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
+        onLostPointerCapture={handlePointerEnd}
         onKeyDown={handleStageKeyDown}
-        aria-label={`${guide.name} 3D view. Drag or use arrow keys to rotate, space to pause or play.`}
+        aria-label={`${guide.name} 3D view. Drag or use arrow keys to rotate, R to reset angle, space to pause or play.`}
         className={cn(
           "relative block w-full touch-none overflow-hidden rounded-xl bg-group [--svg-halo:var(--group)] focus-visible:outline-2 focus-visible:outline-exercise",
           isDragging ? "cursor-grabbing" : "cursor-grab",
@@ -1103,12 +1119,13 @@ export function ExerciseAnimation({
         <input
           type="range"
           min={0}
-          max={999}
+          max={100}
           step={1}
           value={sliderPercent}
           aria-label={`${guide.name} movement progress`}
+          aria-valuetext={`${sliderPercent}%, ${phase.label}`}
           onChange={(e) => {
-            const nextT = Number(e.target.value) / 1000;
+            const nextT = Number(e.target.value) / 100;
             tRef.current = nextT;
             setT(nextT);
             setUserPlaying(false);

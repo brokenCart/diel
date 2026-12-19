@@ -4,6 +4,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import {
   APICallError,
   generateText,
+  NoObjectGeneratedError,
   Output,
   RetryError,
   type LanguageModel,
@@ -101,6 +102,9 @@ function describeUpstreamError(err: unknown, provider: AiProvider): string {
   const cause = RetryError.isInstance(err) ? err.lastError : err;
   if (cause instanceof Error && cause.name === "TimeoutError") {
     return `${label} took too long to respond. Try again.`;
+  }
+  if (NoObjectGeneratedError.isInstance(cause)) {
+    return `${label} returned an unexpected response. Try again.`;
   }
   if (APICallError.isInstance(cause)) {
     if (cause.statusCode === 401 || cause.statusCode === 403) {

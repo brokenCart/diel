@@ -24,20 +24,24 @@ import { ChipRow, SheetForm } from "./sheet-form";
 function useDrink(initial?: WaterLogDto) {
   const { unitSystem } = useDay();
   const imperial = unitSystem === "imperial";
-  const [amount, setAmount] = useState(() =>
-    initial
-      ? String(displayVolumeValue(initial.amountMl, unitSystem))
-      : imperial
-        ? "8"
-        : "250"
-  );
+  const maxAmount = imperial ? 338 : 10000;
+  const initialDisplay = initial
+    ? String(displayVolumeValue(initial.amountMl, unitSystem))
+    : imperial
+      ? "8"
+      : "250";
+  const [amount, setAmount] = useState(initialDisplay);
   const [beverage, setBeverage] = useState<BeverageType>(
     (initial?.beverageType as BeverageType) ?? "water"
   );
-  const amountMl = toCanonicalVolumeMl(Number(amount) || 0, unitSystem);
+  const amountMl =
+    initial && amount === initialDisplay
+      ? initial.amountMl
+      : toCanonicalVolumeMl(Number(amount) || 0, unitSystem);
   return {
     unitSystem,
     step: imperial ? 2 : 50,
+    maxAmount,
     amount,
     setAmount,
     beverage,
@@ -47,16 +51,16 @@ function useDrink(initial?: WaterLogDto) {
 }
 
 function DrinkFields({ drink }: { drink: ReturnType<typeof useDrink> }) {
-  const { amount, setAmount, beverage, setBeverage, amountMl, step, unitSystem } = drink;
+  const { amount, setAmount, beverage, setBeverage, amountMl, step, maxAmount, unitSystem } = drink;
   const { hydrationFactor, effectiveMl } = computeEffectiveMl(amountMl, beverage);
 
   function nudge(delta: number) {
-    const next = Math.max(0, (Number(amount) || 0) + delta);
+    const next = Math.max(0, Math.min(maxAmount, (Number(amount) || 0) + delta));
     setAmount(String(Math.round(next * 10) / 10));
   }
 
   const stepClass =
-    "flex size-12 shrink-0 items-center justify-center rounded-full bg-group transition duration-150 ease-ios hover:bg-fill active:scale-90";
+    "flex size-12 shrink-0 items-center justify-center rounded-full bg-group transition duration-150 ease-ios hover:bg-fill active:scale-[var(--motion-scale-press)]";
 
   return (
     <>
@@ -74,6 +78,8 @@ function DrinkFields({ drink }: { drink: ReturnType<typeof useDrink> }) {
             id="drink-amount"
             label="Amount"
             unit={volumeUnit(unitSystem)}
+            min={unitSystem === "imperial" ? 0.1 : 1}
+            max={maxAmount}
             value={amount}
             onChange={setAmount}
             className="text-water"
@@ -109,8 +115,13 @@ function DrinkFields({ drink }: { drink: ReturnType<typeof useDrink> }) {
   );
 }
 
-function assertAmount(amountMl: number) {
+function assertAmount(amountMl: number, unitSystem: "metric" | "imperial") {
   if (amountMl <= 0) throw new Error("Enter an amount above 0");
+  if (amountMl > 10000) {
+    throw new Error(
+      `Enter an amount up to ${unitSystem === "imperial" ? "338 fl oz" : "10,000 ml"}`
+    );
+  }
 }
 
 export function WaterForm({
@@ -129,7 +140,7 @@ export function WaterForm({
   const [openPicker, setOpenPicker] = useState<DateTimePart | null>(null);
 
   async function submit() {
-    assertAmount(drink.amountMl);
+    assertAmount(drink.amountMl, drink.unitSystem);
     if (initialLog) {
       const parsed = new Date(loggedAt);
       if (Number.isNaN(parsed.getTime())) throw new Error("Enter a valid time");
@@ -192,7 +203,7 @@ export function PresetForm({ onDone }: { onDone: () => void }) {
   const [label, setLabel] = useState("");
 
   async function submit() {
-    assertAmount(drink.amountMl);
+    assertAmount(drink.amountMl, drink.unitSystem);
     await savePreset({
       label: label.trim(),
       amountMl: drink.amountMl,

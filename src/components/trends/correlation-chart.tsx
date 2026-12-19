@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { formatReadableDate } from "@/lib/health/dates";
 import {
   formatDuration,
@@ -93,7 +93,8 @@ export function CorrelationChart({
 }) {
   const plotRef = useRef<HTMLDivElement>(null);
   const [chartWidth, setChartWidth] = useState(360);
-  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [pinnedDate, setPinnedDate] = useState<string | null>(null);
+  const [hoveredDate, setHoveredDate] = useState<string | null>(null);
   const { points, stats, buckets } = insight;
   const hasPlot = points.length >= 3;
 
@@ -147,25 +148,105 @@ export function CorrelationChart({
     stats.r !== null &&
     Math.abs(stats.r) >= 0.2
   ) {
-    const yStart = stats.slope * minX + stats.intercept;
-    const yEnd = stats.slope * maxX + stats.intercept;
-    trendLine = {
-      x1: toSvgX(minX),
-      y1: Math.max(padTop, Math.min(padTop + plotH, toSvgY(yStart))),
-      x2: toSvgX(maxX),
-      y2: Math.max(padTop, Math.min(padTop + plotH, toSvgY(yEnd))),
-    };
+    const slope = stats.slope;
+    const intercept = stats.intercept;
+    // Clip line segment mathematically to [minX, maxX] x [minY, maxY] to preserve slope.
+    let x1 = minX;
+    let y1 = slope * x1 + intercept;
+    let x2 = maxX;
+    let y2 = slope * x2 + intercept;
+    if (slope !== 0) {
+      if (y1 < minY) {
+        y1 = minY;
+        x1 = (minY - intercept) / slope;
+      } else if (y1 > maxY) {
+        y1 = maxY;
+        x1 = (maxY - intercept) / slope;
+      }
+      if (y2 < minY) {
+        y2 = minY;
+        x2 = (minY - intercept) / slope;
+      } else if (y2 > maxY) {
+        y2 = maxY;
+        x2 = (maxY - intercept) / slope;
+      }
+    }
+    const valid =
+      Number.isFinite(x1) &&
+      Number.isFinite(x2) &&
+      x1 >= minX - 1e-6 &&
+      x1 <= maxX + 1e-6 &&
+      x2 >= minX - 1e-6 &&
+      x2 <= maxX + 1e-6 &&
+      y1 >= minY - 1e-6 &&
+      y1 <= maxY + 1e-6 &&
+      y2 >= minY - 1e-6 &&
+      y2 <= maxY + 1e-6;
+    if (valid) {
+      trendLine = {
+        x1: toSvgX(x1),
+        y1: toSvgY(y1),
+        x2: toSvgX(x2),
+        y2: toSvgY(y2),
+      };
+    }
   }
 
-  const activePoint =
-    selectedIdx !== null && points[selectedIdx] ? points[selectedIdx] : null;
+  const resolvedPinnedIdx = pinnedDate
+    ? points.findIndex((p) => p.date === pinnedDate)
+    : -1;
+  const effectivePinnedDate = resolvedPinnedIdx >= 0 ? pinnedDate : null;
+  const activeDate = hoveredDate ?? effectivePinnedDate;
+  const activeIdx = activeDate ? points.findIndex((p) => p.date === activeDate) : -1;
+  const activePoint = activeIdx >= 0 ? points[activeIdx] : null;
+
+  function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (points.length === 0) return;
+    if (e.key === "Escape") {
+      if (activeDate !== null) {
+        e.preventDefault();
+        setHoveredDate(null);
+        setPinnedDate(null);
+      }
+      return;
+    }
+    if (e.key === "Home") {
+      e.preventDefault();
+      setHoveredDate(null);
+      setPinnedDate(points[0].date);
+      return;
+    }
+    if (e.key === "End") {
+      e.preventDefault();
+      setHoveredDate(null);
+      setPinnedDate(points[points.length - 1].date);
+      return;
+    }
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    setHoveredDate(null);
+    const baseIdx = resolvedPinnedIdx >= 0 ? resolvedPinnedIdx : activeIdx;
+    if (baseIdx < 0) {
+      setPinnedDate(e.key === "ArrowLeft" ? points[points.length - 1].date : points[0].date);
+      return;
+    }
+    const nextIdx =
+      e.key === "ArrowRight"
+        ? Math.min(points.length - 1, baseIdx + 1)
+        : Math.max(0, baseIdx - 1);
+    setPinnedDate(points[nextIdx].date);
+  }
 
   return (
     <section className="flex flex-col justify-between gap-4 rounded-card bg-surface p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 className="text-headline font-semibold">{insight.title}</h3>
-          <p className="mt-0.5 text-foot text-secondary">
+          <p
+            aria-live="polite"
+            aria-atomic="true"
+            className="mt-0.5 text-foot text-secondary"
+          >
             {activePoint
               ? `${formatReadableDate(activePoint.date)}: ${formatMetric(
                   activePoint.x,
@@ -196,77 +277,95 @@ export function CorrelationChart({
         </div>
       ) : (
         <div ref={plotRef} className="space-y-1.5">
-          <svg
-            viewBox={`0 0 ${width} ${height}`}
-            className="h-44 w-full overflow-visible"
-            role="img"
-            aria-label={`${insight.title} scatter plot across ${points.length} days`}
+          <div
+            role="group"
+            tabIndex={0}
+            aria-label={
+              activePoint
+                ? `${insight.title}. Selected ${formatReadableDate(activePoint.date)}`
+                : `${insight.title} scatter plot across ${points.length} days. Use arrow keys to inspect points`
+            }
+            onKeyDown={handleKeyDown}
+            onPointerLeave={(e) => {
+              if (e.pointerType === "mouse") setHoveredDate(null);
+            }}
+            className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-water"
           >
-            {[0.25, 0.5, 0.75].map((tick) => {
-              const y = padTop + plotH * tick;
-              return (
+            <svg
+              viewBox={`0 0 ${width} ${height}`}
+              className="h-44 w-full overflow-visible"
+              role="img"
+              aria-hidden="true"
+            >
+              {[0.25, 0.5, 0.75].map((tick) => {
+                const y = padTop + plotH * tick;
+                return (
+                  <line
+                    key={tick}
+                    x1={padLeft}
+                    y1={y}
+                    x2={width - padRight}
+                    y2={y}
+                    stroke="currentColor"
+                    strokeWidth="1"
+                    className="text-separator"
+                  />
+                );
+              })}
+
+              {trendLine ? (
                 <line
-                  key={tick}
-                  x1={padLeft}
-                  y1={y}
-                  x2={width - padRight}
-                  y2={y}
+                  x1={trendLine.x1}
+                  y1={trendLine.y1}
+                  x2={trendLine.x2}
+                  y2={trendLine.y2}
                   stroke="currentColor"
-                  strokeWidth="1"
-                  className="text-separator"
+                  strokeWidth="1.5"
+                  strokeDasharray="4 4"
+                  className="animate-view-in text-secondary opacity-60"
                 />
-              );
-            })}
+              ) : null}
 
-            {trendLine ? (
-              <line
-                x1={trendLine.x1}
-                y1={trendLine.y1}
-                x2={trendLine.x2}
-                y2={trendLine.y2}
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeDasharray="4 4"
-                className="animate-view-in text-secondary opacity-60"
-              />
-            ) : null}
-
-            {points.map((pt, idx) => {
-              const cx = toSvgX(pt.x);
-              const cy = toSvgY(pt.y);
-              const isSelected = selectedIdx === idx;
-              return (
-                <g key={pt.date}>
-                  <circle
-                    cx={cx}
-                    cy={cy}
-                    r={isSelected ? 6.5 : 4.5}
-                    style={{
-                      transformBox: "fill-box",
-                      transformOrigin: "center",
-                      animationDelay: `calc(${((idx / Math.max(1, points.length - 1)) * 5).toFixed(2)} * var(--motion-stagger))`,
-                    }}
-                    className={cn(
-                      "animate-dot-in transition-[r,opacity] duration-200 ease-ios",
-                      ACCENT_DOT[insight.id],
-                      selectedIdx !== null && !isSelected
-                        ? "opacity-35"
-                        : "opacity-90"
-                    )}
-                  />
-                  <circle
-                    cx={cx}
-                    cy={cy}
-                    r={11}
-                    fill="transparent"
-                    className="cursor-pointer"
-                    onMouseEnter={() => setSelectedIdx(idx)}
-                    onClick={() => setSelectedIdx(isSelected ? null : idx)}
-                  />
-                </g>
-              );
-            })}
-          </svg>
+              {points.map((pt, idx) => {
+                const cx = toSvgX(pt.x);
+                const cy = toSvgY(pt.y);
+                const isSelected = activeDate === pt.date;
+                const isPinned = effectivePinnedDate === pt.date;
+                return (
+                  <g key={pt.date}>
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={isSelected ? 6.5 : 4.5}
+                      style={{
+                        transformBox: "fill-box",
+                        transformOrigin: "center",
+                        animationDelay: `calc(${((idx / Math.max(1, points.length - 1)) * 5).toFixed(2)} * var(--motion-stagger))`,
+                      }}
+                      className={cn(
+                        "animate-dot-in transition-[r,opacity] duration-200 ease-ios",
+                        ACCENT_DOT[insight.id],
+                        activeDate !== null && !isSelected
+                          ? "opacity-35"
+                          : "opacity-90"
+                      )}
+                    />
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={11}
+                      fill="transparent"
+                      className="cursor-pointer"
+                      onPointerEnter={(e) => {
+                        if (e.pointerType === "mouse") setHoveredDate(pt.date);
+                      }}
+                      onClick={() => setPinnedDate(isPinned ? null : pt.date)}
+                    />
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
 
           <div className="flex items-center justify-between text-cap font-medium tabular-nums text-secondary">
             <span>

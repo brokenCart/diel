@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toLocalDateTimeInput } from "@/lib/health/dates";
 import {
   displayDistanceValue,
@@ -55,18 +55,32 @@ interface DraftSet {
   exerciseName: string;
   reps: string;
   weight: string;
+  initialWeight?: string;
+  initialWeightKg?: number;
   rpe: string;
   isWarmup: boolean;
   restSeconds: string;
   completed: boolean;
 }
 
+const MAX_SETS = 200;
+
 const SET_FIELDS = [
-  { key: "reps", label: "Reps", max: 1000, step: "1" },
-  { key: "weight", label: "Weight", max: 4400, step: "any" },
-  { key: "rpe", label: "RPE", max: 10, step: "any" },
-  { key: "restSeconds", label: "Rest", max: 3600, step: "1" },
+  { key: "reps", label: "Reps", step: "1" },
+  { key: "weight", label: "Weight", step: "any" },
+  { key: "rpe", label: "RPE", step: "any" },
+  { key: "restSeconds", label: "Rest", step: "1" },
 ] as const;
+
+function fieldMax(
+  key: (typeof SET_FIELDS)[number]["key"],
+  unitSystem: "metric" | "imperial"
+): number {
+  if (key === "reps") return 1000;
+  if (key === "weight") return unitSystem === "imperial" ? 4400 : 2000;
+  if (key === "rpe") return 10;
+  return 3600;
+}
 
 function buildSetsFromTemplate(
   tpl: WorkoutTemplateDto,
@@ -100,6 +114,7 @@ function SetRow({
   set,
   index,
   unit,
+  unitSystem,
   category,
   pickerOpen,
   guideOpen,
@@ -112,6 +127,7 @@ function SetRow({
   set: DraftSet;
   index: number;
   unit: string;
+  unitSystem: "metric" | "imperial";
   category: Category;
   pickerOpen: boolean;
   guideOpen: boolean;
@@ -123,7 +139,11 @@ function SetRow({
 }) {
   const resolvedGuide = resolveExerciseGuide(set.exerciseName, { category });
   const [lastGuide, setLastGuide] = useState(resolvedGuide);
-  if (resolvedGuide && resolvedGuide !== lastGuide) {
+  if (
+    resolvedGuide &&
+    (resolvedGuide.guide.slug !== lastGuide?.guide.slug ||
+      resolvedGuide.isFallback !== lastGuide?.isFallback)
+  ) {
     setLastGuide(resolvedGuide);
   }
   const displayGuide = resolvedGuide ?? lastGuide;
@@ -135,6 +155,7 @@ function SetRow({
           aria-label={`Set ${index + 1} exercise`}
           placeholder="Bench press"
           required
+          pattern=".*\S.*"
           maxLength={100}
           value={set.exerciseName}
           onChange={(e) => onChange({ exerciseName: e.target.value })}
@@ -253,7 +274,7 @@ function SetRow({
               inputMode="decimal"
               aria-label={`Set ${index + 1} ${field.label.toLowerCase()}`}
               min={field.key === "rpe" ? 1 : 0}
-              max={field.max}
+              max={fieldMax(field.key, unitSystem)}
               step={field.step}
               placeholder={field.key === "restSeconds" ? "90" : undefined}
               value={set[field.key]}
@@ -279,11 +300,13 @@ export function ExerciseForm({
   template,
   initialExercise,
   initialLog,
+  sheetOpen = true,
 }: {
   onDone: () => void;
   template?: WorkoutTemplateDto;
   initialExercise?: { name: string; category: string };
   initialLog?: ExerciseLogDto;
+  sheetOpen?: boolean;
 }) {
   const {
     createLog,
@@ -294,9 +317,15 @@ export function ExerciseForm({
     unitSystem,
     templates,
   } = useDay();
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(
-    initialLog ? initialLog.templateId : (template?.id ?? null)
-  );
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(() => {
+    if (initialLog) {
+      return initialLog.templateId &&
+        templates.some((t) => t.id === initialLog.templateId)
+        ? initialLog.templateId
+        : null;
+    }
+    return template?.id ?? null;
+  });
   const [title, setTitle] = useState(
     initialLog?.title ?? template?.name ?? initialExercise?.name ?? ""
   );
@@ -323,11 +352,11 @@ export function ExerciseForm({
       ? String(initialLog.caloriesBurned)
       : ""
   );
-  const [distance, setDistance] = useState(() =>
+  const initialDistanceStr =
     initialLog && initialLog.distanceMeters !== null && initialLog.distanceMeters > 0
       ? String(displayDistanceValue(initialLog.distanceMeters, unitSystem))
-      : ""
-  );
+      : "";
+  const [distance, setDistance] = useState(initialDistanceStr);
   const [notes, setNotes] = useState(initialLog?.notes ?? "");
   const [startedAt, setStartedAt] = useState(() =>
     initialLog ? toLocalDateTimeInput(initialLog.startedAt) : ""
@@ -335,17 +364,35 @@ export function ExerciseForm({
   const [openPicker, setOpenPicker] = useState<DateTimePart | null>(null);
   const [sets, setSets] = useState<DraftSet[]>(() => {
     if (initialLog) {
-      return initialLog.sets.map((s, idx) => ({
-        key: idx + 1,
-        exerciseName: s.exerciseName,
-        reps: String(s.reps),
-        weight:
-          s.weightKg > 0 ? String(displayWeightValue(s.weightKg, unitSystem)) : "",
-        rpe: s.rpe !== null ? String(s.rpe) : "",
-        isWarmup: s.isWarmup,
-        restSeconds: s.restSeconds !== null ? String(s.restSeconds) : "",
-        completed: false,
-      }));
+      // Group by exercise preserving first-seen order so sets from multi-exercise
+      // workouts stay together even when server queries sort by setNumber alone.
+      const order: string[] = [];
+      const grouped = new Map<string, ExerciseLogDto["sets"]>();
+      for (const s of initialLog.sets) {
+        const key = normalizeExerciseName(s.exerciseName);
+        if (!grouped.has(key)) {
+          order.push(key);
+          grouped.set(key, []);
+        }
+        grouped.get(key)!.push(s);
+      }
+      const ordered = order.flatMap((key) => grouped.get(key) ?? []);
+      return ordered.map((s, idx) => {
+        const displayWeight =
+          s.weightKg > 0 ? String(displayWeightValue(s.weightKg, unitSystem)) : "";
+        return {
+          key: idx + 1,
+          exerciseName: s.exerciseName,
+          reps: String(s.reps),
+          weight: displayWeight,
+          initialWeight: displayWeight,
+          initialWeightKg: s.weightKg,
+          rpe: s.rpe !== null ? String(s.rpe) : "",
+          isWarmup: s.isWarmup,
+          restSeconds: s.restSeconds !== null ? String(s.restSeconds) : "",
+          completed: false,
+        };
+      });
     }
     if (template) return buildSetsFromTemplate(template, unitSystem);
     if (initialExercise?.category === "strength") {
@@ -364,6 +411,8 @@ export function ExerciseForm({
     }
     return [];
   });
+  const nextKeyRef = useRef(sets.reduce((max, s) => Math.max(max, s.key), 0) + 1);
+  const templateSavedRef = useRef(false);
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
   const [pickerSetKey, setPickerSetKey] = useState<number | null>(null);
   const [guideSetKey, setGuideSetKey] = useState<number | null>(null);
@@ -373,13 +422,23 @@ export function ExerciseForm({
     triggerKey: 0,
   });
 
+  useEffect(() => {
+    if (!sheetOpen) {
+      // Stop rest timer immediately when the sheet closes.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setTimer((prev) => (prev.open ? { ...prev, open: false } : prev));
+    }
+  }, [sheetOpen]);
+
   function applyTemplate(tpl: WorkoutTemplateDto) {
+    const built = buildSetsFromTemplate(tpl, unitSystem);
+    nextKeyRef.current = built.reduce((max, s) => Math.max(max, s.key), 0) + 1;
     setSelectedTemplateId(tpl.id);
     setTitle(tpl.name);
     setCategory(tpl.category as Category);
     setActivityType(tpl.category);
     setDuration("45");
-    setSets(buildSetsFromTemplate(tpl, unitSystem));
+    setSets(built);
     setSaveAsTemplate(false);
     setPickerSetKey(null);
     setGuideSetKey(null);
@@ -395,12 +454,15 @@ export function ExerciseForm({
   }
 
   function addSet() {
+    if (sets.length >= MAX_SETS) return;
+    const key = nextKeyRef.current++;
     setSets((prev) => {
+      if (prev.length >= MAX_SETS) return prev;
       const last = prev.at(-1);
       return [
         ...prev,
         {
-          key: (last?.key ?? 0) + 1,
+          key,
           exerciseName: last?.exerciseName ?? "",
           reps: last?.reps ?? "8",
           weight: last?.weight ?? "",
@@ -416,6 +478,9 @@ export function ExerciseForm({
   async function submit() {
     const durationMinutes = Math.round(Number(duration) || 0);
     if (durationMinutes <= 0) throw new Error("Enter a duration above 0 minutes");
+    if (durationMinutes > 1440) {
+      throw new Error("Duration must be 1,440 minutes or less");
+    }
 
     const countByExercise = new Map<string, number>();
     const setsPayload = sets.map((set) => {
@@ -423,11 +488,15 @@ export function ExerciseForm({
       const setNumber = (countByExercise.get(exerciseName.toLowerCase()) ?? 0) + 1;
       countByExercise.set(exerciseName.toLowerCase(), setNumber);
       const parsedRest = Number(set.restSeconds);
+      const weightKg =
+        set.initialWeightKg !== undefined && set.weight === set.initialWeight
+          ? set.initialWeightKg
+          : toCanonicalWeightKg(Number(set.weight) || 0, unitSystem);
       return {
         exerciseName,
         setNumber,
         reps: Math.max(0, Math.round(Number(set.reps) || 0)),
-        weightKg: toCanonicalWeightKg(Number(set.weight) || 0, unitSystem),
+        weightKg,
         rpe: set.rpe ? Number(set.rpe) : null,
         isWarmup: set.isWarmup,
         restSeconds:
@@ -437,50 +506,15 @@ export function ExerciseForm({
       };
     });
 
-    if (!initialLog && saveAsTemplate && setsPayload.length > 0 && !selectedTemplateId) {
-      const grouped = new Map<
-        string,
-        {
-          exerciseName: string;
-          targetSets: number;
-          targetReps: number;
-          targetWeightKg: number | null;
-          restSeconds: number | null;
-        }
-      >();
-      for (const s of setsPayload) {
-        const key = normalizeExerciseName(s.exerciseName);
-        if (!key) continue;
-        const curr = grouped.get(key);
-        if (!curr) {
-          grouped.set(key, {
-            exerciseName: s.exerciseName,
-            targetSets: 1,
-            targetReps: Math.max(1, s.reps),
-            targetWeightKg: s.weightKg > 0 ? s.weightKg : null,
-            restSeconds: s.restSeconds ?? 90,
-          });
-        } else {
-          curr.targetSets += 1;
-          if (s.weightKg > (curr.targetWeightKg ?? 0)) {
-            curr.targetWeightKg = s.weightKg;
-          }
-        }
-      }
-      const templateExercises = [...grouped.values()];
-      if (templateExercises.length > 0) {
-        await saveTemplate({
-          name: title.trim(),
-          category,
-          exercises: templateExercises.map((ex, index) => ({
-            ...ex,
-            sortOrder: index,
-          })),
-        });
-      }
-    }
-
     const distanceValue = Number(distance) || 0;
+    const distanceMeters =
+      initialLog &&
+      initialLog.distanceMeters !== null &&
+      distance === initialDistanceStr
+        ? initialLog.distanceMeters
+        : distanceValue > 0
+          ? toCanonicalDistanceMeters(distanceValue, unitSystem)
+          : null;
     const cleanTitle = title.trim();
     const basePayload = {
       title: cleanTitle,
@@ -489,10 +523,7 @@ export function ExerciseForm({
       durationMinutes,
       intensity,
       caloriesBurned: calories ? Math.round(Number(calories)) : null,
-      distanceMeters:
-        distanceValue > 0
-          ? toCanonicalDistanceMeters(distanceValue, unitSystem)
-          : null,
+      distanceMeters,
       templateId: selectedTemplateId,
       notes: notes.trim() || null,
     };
@@ -526,7 +557,60 @@ export function ExerciseForm({
             ? `${cleanTitle} logged · ${res.prCount} new ${res.prCount === 1 ? "PR" : "PRs"}`
             : `${cleanTitle} logged`
       );
+
+      if (
+        saveAsTemplate &&
+        setsPayload.length > 0 &&
+        !selectedTemplateId &&
+        !templateSavedRef.current
+      ) {
+        const workingSets = setsPayload.filter((s) => !s.isWarmup);
+        const sourceSets = workingSets.length > 0 ? workingSets : setsPayload;
+        const grouped = new Map<
+          string,
+          {
+            exerciseName: string;
+            targetSets: number;
+            targetReps: number;
+            targetWeightKg: number | null;
+            restSeconds: number | null;
+          }
+        >();
+        for (const s of sourceSets) {
+          const key = normalizeExerciseName(s.exerciseName);
+          if (!key) continue;
+          const curr = grouped.get(key);
+          if (!curr) {
+            if (grouped.size >= 50) continue;
+            grouped.set(key, {
+              exerciseName: s.exerciseName,
+              targetSets: 1,
+              targetReps: Math.min(500, Math.max(1, s.reps)),
+              targetWeightKg: s.weightKg > 0 ? s.weightKg : null,
+              restSeconds: s.restSeconds ?? 90,
+            });
+          } else {
+            curr.targetSets = Math.min(30, curr.targetSets + 1);
+            if (s.weightKg > (curr.targetWeightKg ?? 0)) {
+              curr.targetWeightKg = s.weightKg;
+            }
+          }
+        }
+        const templateExercises = [...grouped.values()];
+        if (templateExercises.length > 0) {
+          templateSavedRef.current = true;
+          await saveTemplate({
+            name: cleanTitle,
+            category,
+            exercises: templateExercises.map((ex, index) => ({
+              ...ex,
+              sortOrder: index,
+            })),
+          });
+        }
+      }
     }
+    setTimer((prev) => ({ ...prev, open: false }));
     onDone();
   }
 
@@ -569,6 +653,8 @@ export function ExerciseForm({
           label="Duration"
           unit="min"
           step="1"
+          min={1}
+          max={1440}
           value={duration}
           onChange={setDuration}
           className="text-exercise"
@@ -621,6 +707,7 @@ export function ExerciseForm({
           type="number"
           inputMode="decimal"
           min={0}
+          max={unitSystem === "imperial" ? 621 : 1000}
           step="any"
           placeholder="0"
           value={distance}
@@ -666,6 +753,7 @@ export function ExerciseForm({
                 set={set}
                 index={index}
                 unit={weightUnit(unitSystem)}
+                unitSystem={unitSystem}
                 category={category}
                 pickerOpen={pickerSetKey === set.key}
                 guideOpen={guideSetKey === set.key}
@@ -695,15 +783,22 @@ export function ExerciseForm({
                     startRestTimer(Number(set.restSeconds) || 90);
                   }
                 }}
-                onRemove={() =>
-                  setSets((prev) => prev.filter((row) => row.key !== set.key))
-                }
+                onRemove={() => {
+                  setPickerSetKey((curr) => (curr === set.key ? null : curr));
+                  setGuideSetKey((curr) => (curr === set.key ? null : curr));
+                  setSets((prev) => prev.filter((row) => row.key !== set.key));
+                }}
               />
             ))}
           </Group>
         ) : null}
         <div className="flex gap-2">
-          <Button variant="quiet" onClick={addSet} className="flex-1">
+          <Button
+            variant="quiet"
+            disabled={sets.length >= MAX_SETS}
+            onClick={addSet}
+            className="flex-1"
+          >
             <Plus weight="bold" className="size-4" aria-hidden="true" />
             Add set
           </Button>

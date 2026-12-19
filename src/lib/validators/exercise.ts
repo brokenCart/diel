@@ -20,23 +20,47 @@ export const workoutSetInputSchema = z.object({
   restSeconds: z.number().int().min(0).max(3600).optional().nullable(),
 });
 
-export const createExerciseLogSchema = z.object({
-  id: z.string().uuid().optional(),
-  title: z.string().trim().min(1).max(120),
-  category: z.enum(EXERCISE_CATEGORIES).default("cardio"),
-  activityType: z.string().trim().min(1).max(60).default("running"),
-  durationMinutes: z.number().int().min(1).max(1440),
-  intensity: z.enum(INTENSITY_LEVELS).default("medium"),
-  caloriesBurned: z.number().int().min(0).max(20000).optional().nullable(),
-  distanceMeters: z.number().min(0).max(1000000).optional().nullable(),
-  startedAt: z.string().datetime().optional(),
-  endedAt: z.string().datetime().optional().nullable(),
-  templateId: z.string().uuid().optional().nullable(),
-  notes: z.string().max(1000).optional().nullable(),
-  sets: z.array(workoutSetInputSchema).max(200).optional(),
-});
+export const createExerciseLogSchema = z
+  .object({
+    id: z.string().uuid().optional(),
+    title: z.string().trim().min(1).max(120),
+    category: z.enum(EXERCISE_CATEGORIES).default("cardio"),
+    activityType: z.string().trim().min(1).max(60).default("running"),
+    durationMinutes: z.number().int().min(1).max(1440),
+    intensity: z.enum(INTENSITY_LEVELS).default("medium"),
+    caloriesBurned: z.number().int().min(0).max(20000).optional().nullable(),
+    distanceMeters: z.number().min(0).max(1000000).optional().nullable(),
+    startedAt: z.string().datetime().optional(),
+    endedAt: z.string().datetime().optional().nullable(),
+    templateId: z.string().uuid().optional().nullable(),
+    notes: z.string().max(1000).optional().nullable(),
+    sets: z.array(workoutSetInputSchema).max(200).optional(),
+  })
+  .refine(
+    (data) =>
+      !data.startedAt ||
+      !data.endedAt ||
+      new Date(data.endedAt) >= new Date(data.startedAt),
+    {
+      message: "End time must be after start time",
+      path: ["endedAt"],
+    }
+  );
 
-export const updateExerciseLogSchema = createExerciseLogSchema.partial().omit({ id: true });
+export const updateExerciseLogSchema = createExerciseLogSchema
+  .innerType()
+  .partial()
+  .omit({ id: true })
+  .refine(
+    (data) =>
+      !data.startedAt ||
+      !data.endedAt ||
+      new Date(data.endedAt) >= new Date(data.startedAt),
+    {
+      message: "End time must be after start time",
+      path: ["endedAt"],
+    }
+  );
 
 export const createExerciseLibrarySchema = z.object({
   name: z.string().trim().min(1).max(100),
@@ -62,4 +86,6 @@ export const createWorkoutTemplateSchema = z.object({
   exercises: z.array(workoutTemplateExerciseInputSchema).min(1).max(50),
 });
 
-export const updateWorkoutTemplateSchema = createWorkoutTemplateSchema.partial();
+export const updateWorkoutTemplateSchema = createWorkoutTemplateSchema
+  .partial()
+  .omit({ id: true });

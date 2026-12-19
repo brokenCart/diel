@@ -1,10 +1,9 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { exerciseLogs, workoutSets, workoutTemplates } from "@/db/schema";
 import { isUuid, parseJsonBody, validationErrorResponse } from "@/lib/api-utils";
-import { selectWorkingSets } from "@/lib/exercise-service";
-import { detectPersonalRecords } from "@/lib/health/workouts";
+import { recomputeExercisePrs } from "@/lib/exercise-service";
 import { requireApiSession } from "@/lib/session";
 import { updateExerciseLogSchema } from "@/lib/validators/exercise";
 
@@ -34,6 +33,7 @@ export async function PATCH(
 
   const { sets, startedAt, endedAt, templateId, ...rest } = parsed.data;
 
+  let resolvedTemplateId: string | null | undefined = templateId;
   if (templateId) {
     const [tpl] = await db
       .select({ id: workoutTemplates.id })
@@ -47,26 +47,11 @@ export async function PATCH(
       )
       .limit(1);
     if (!tpl) {
-      return NextResponse.json(
-        { error: "Workout template not found" },
-        { status: 404 }
-      );
+      resolvedTemplateId = null;
     }
   }
 
-  let prFlags: boolean[] = [];
-  let prCount = 0;
-
-  if (sets !== undefined && sets.length > 0) {
-    const historicalSets = await selectWorkingSets(session.user.id, {
-      exceptLogId: id,
-    });
-    const detected = detectPersonalRecords(sets, historicalSets);
-    prFlags = detected.flags;
-    prCount = detected.prCount;
-  }
-
-  const updated = await db.transaction(async (tx) => {
+  const outcome = await db.transaction(async (tx) => {
     const [existing] = await tx
       .select()
       .from(exerciseLogs)
@@ -79,25 +64,58 @@ export async function PATCH(
       )
       .limit(1);
 
-    if (!existing) return null;
+    if (!existing) return { kind: "not_found" as const };
 
+    const nextStartedAt = startedAt ? new Date(startedAt) : existing.startedAt;
+    const nextDuration = rest.durationMinutes ?? existing.durationMinutes;
+    const nextEndedAt =
+      endedAt !== undefined
+        ? endedAt
+          ? new Date(endedAt)
+          : null
+        : startedAt !== undefined || rest.durationMinutes !== undefined
+          ? new Date(nextStartedAt.getTime() + nextDuration * 60000)
+          : existing.endedAt;
+
+    if (nextEndedAt && nextEndedAt < nextStartedAt) {
+      return { kind: "invalid_range" as const };
+    }
+
+    const now = new Date();
     const [log] = await tx
       .update(exerciseLogs)
       .set({
         ...rest,
-        ...(templateId !== undefined ? { templateId } : {}),
-        ...(startedAt ? { startedAt: new Date(startedAt) } : {}),
-        ...(endedAt !== undefined
-          ? { endedAt: endedAt ? new Date(endedAt) : null }
+        ...(resolvedTemplateId !== undefined
+          ? { templateId: resolvedTemplateId }
           : {}),
-        updatedAt: new Date(),
+        startedAt: nextStartedAt,
+        endedAt: nextEndedAt,
+        updatedAt: now,
       })
-      .where(and(eq(exerciseLogs.id, id), eq(exerciseLogs.userId, session.user.id)))
+      .where(
+        and(
+          eq(exerciseLogs.id, id),
+          eq(exerciseLogs.userId, session.user.id),
+          isNull(exerciseLogs.deletedAt)
+        )
+      )
       .returning();
 
-    let nextSets: (typeof workoutSets.$inferSelect)[] = [];
+    if (!log) return { kind: "not_found" as const };
+
+    const previousSets = await tx
+      .select({ exerciseName: workoutSets.exerciseName })
+      .from(workoutSets)
+      .where(
+        and(
+          eq(workoutSets.exerciseLogId, id),
+          eq(workoutSets.userId, session.user.id),
+          isNull(workoutSets.deletedAt)
+        )
+      );
+
     if (sets !== undefined) {
-      const now = new Date();
       await tx
         .update(workoutSets)
         .set({ deletedAt: now, updatedAt: now })
@@ -110,45 +128,66 @@ export async function PATCH(
         );
 
       if (sets.length > 0) {
-        nextSets = await tx
-          .insert(workoutSets)
-          .values(
-            sets.map((s, index) => ({
-              exerciseLogId: id,
-              userId: session.user.id,
-              exerciseName: s.exerciseName,
-              setNumber: s.setNumber,
-              reps: s.reps,
-              weightKg: s.weightKg,
-              rpe: s.rpe ?? null,
-              isWarmup: s.isWarmup,
-              isPr: prFlags[index] ?? false,
-              restSeconds: s.restSeconds ?? null,
-            }))
-          )
-          .returning();
-      }
-    } else {
-      nextSets = await tx
-        .select()
-        .from(workoutSets)
-        .where(
-          and(
-            eq(workoutSets.exerciseLogId, id),
-            eq(workoutSets.userId, session.user.id),
-            isNull(workoutSets.deletedAt)
-          )
+        await tx.insert(workoutSets).values(
+          sets.map((s) => ({
+            exerciseLogId: id,
+            userId: session.user.id,
+            exerciseName: s.exerciseName,
+            setNumber: s.setNumber,
+            reps: s.reps,
+            weightKg: s.weightKg,
+            rpe: s.rpe ?? null,
+            isWarmup: s.isWarmup,
+            isPr: false,
+            restSeconds: s.restSeconds ?? null,
+          }))
         );
+      }
+
+      const affectedNames = [
+        ...previousSets.map((s) => s.exerciseName),
+        ...sets.map((s) => s.exerciseName),
+      ];
+      await recomputeExercisePrs(tx, session.user.id, affectedNames, now);
+    } else if (startedAt !== undefined && previousSets.length > 0) {
+      await recomputeExercisePrs(
+        tx,
+        session.user.id,
+        previousSets.map((s) => s.exerciseName),
+        now
+      );
     }
 
-    return { ...log, sets: nextSets };
+    const nextSets = await tx
+      .select()
+      .from(workoutSets)
+      .where(
+        and(
+          eq(workoutSets.exerciseLogId, id),
+          eq(workoutSets.userId, session.user.id),
+          isNull(workoutSets.deletedAt)
+        )
+      )
+      .orderBy(asc(workoutSets.setNumber));
+
+    return {
+      kind: "ok" as const,
+      log: { ...log, sets: nextSets },
+      prCount: nextSets.filter((s) => s.isPr).length,
+    };
   });
 
-  if (!updated) {
+  if (outcome.kind === "not_found") {
     return NextResponse.json({ error: "Exercise log not found" }, { status: 404 });
   }
+  if (outcome.kind === "invalid_range") {
+    return NextResponse.json(
+      { error: "End time must be after start time" },
+      { status: 400 }
+    );
+  }
 
-  return NextResponse.json({ log: updated, prCount });
+  return NextResponse.json({ log: outcome.log, prCount: outcome.prCount });
 }
 
 export async function DELETE(
@@ -179,6 +218,17 @@ export async function DELETE(
 
     if (!row) return null;
 
+    const affectedSets = await tx
+      .select({ exerciseName: workoutSets.exerciseName })
+      .from(workoutSets)
+      .where(
+        and(
+          eq(workoutSets.exerciseLogId, id),
+          eq(workoutSets.userId, session.user.id),
+          isNull(workoutSets.deletedAt)
+        )
+      );
+
     await tx
       .update(workoutSets)
       .set({ deletedAt: now, updatedAt: now })
@@ -189,6 +239,15 @@ export async function DELETE(
           isNull(workoutSets.deletedAt)
         )
       );
+
+    if (affectedSets.length > 0) {
+      await recomputeExercisePrs(
+        tx,
+        session.user.id,
+        affectedSets.map((s) => s.exerciseName),
+        now
+      );
+    }
 
     return row;
   });

@@ -78,8 +78,28 @@ async function settleResults(
           rejected.push(result.error ?? "Could not save entry");
         }
         const pending = await db.outbox.get(item.id);
-        // Changed again while the push was in flight. The newer change goes next.
-        if (pending && pending.token !== item.token) continue;
+        // Changed again while the push was in flight. The newer change goes next;
+        // bump its editedAt past the server timestamp so secondary collections without
+        // a separate editedAt column are not overwritten as stale.
+        if (pending && pending.token !== item.token) {
+          if (result.record && typeof result.record === "object") {
+            const rec = result.record as { updatedAt?: string; editedAt?: string };
+            const updatedMs = rec.updatedAt ? Date.parse(rec.updatedAt) : Number.NaN;
+            const editedMs = rec.editedAt ? Date.parse(rec.editedAt) : Number.NaN;
+            const serverAt = Math.max(
+              Number.isFinite(updatedMs) ? updatedMs : 0,
+              Number.isFinite(editedMs) ? editedMs : 0
+            );
+            const pendingMs = Date.parse(pending.editedAt);
+            if (serverAt > 0 && Number.isFinite(pendingMs) && pendingMs <= serverAt) {
+              await db.outbox.put({
+                ...pending,
+                editedAt: new Date(serverAt + 1).toISOString(),
+              });
+            }
+          }
+          continue;
+        }
         await db.outbox.delete(item.id);
         if (item.domain === "preferences") {
           if (result.record) {
@@ -101,19 +121,28 @@ async function settleResults(
   return { rejected, failed };
 }
 
+const SECONDARY_PUSH_DOMAINS = new Set([
+  "preferences",
+  "presets",
+  "favorites",
+  "templates",
+]);
+
 /**
- * Sends the queue, oldest first. An entry the server could not save stays queued
- * and does not hold up the rest. Returns whether any were left behind.
+ * Sends the queue, pushing settings/presets/favorites/templates before domain
+ * logs (and oldest first within each tier) so workouts never outrun their templates.
  */
 async function push(db: DielDatabase, rejected: string[]): Promise<boolean> {
   const failed = new Set<string>();
   for (;;) {
-    const batch = await db.outbox
+    const queued = await db.outbox
       .orderBy("queuedAt")
       .filter((item) => !failed.has(item.id))
-      .limit(MAX_PUSH_MUTATIONS)
       .toArray();
-    if (batch.length === 0) return failed.size > 0;
+    if (queued.length === 0) return failed.size > 0;
+    const secondary = queued.filter((item) => SECONDARY_PUSH_DOMAINS.has(item.domain));
+    const logs = queued.filter((item) => !SECONDARY_PUSH_DOMAINS.has(item.domain));
+    const batch = [...secondary, ...logs].slice(0, MAX_PUSH_MUTATIONS);
 
     const { results } = await request<SyncPushResponse>("/api/sync", {
       method: "POST",

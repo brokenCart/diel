@@ -2,7 +2,12 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { favoriteMeals } from "@/db/schema";
-import { isUuid, parseJsonBody, validationErrorResponse } from "@/lib/api-utils";
+import {
+  isUniqueViolation,
+  isUuid,
+  parseJsonBody,
+  validationErrorResponse,
+} from "@/lib/api-utils";
 import { requireApiSession } from "@/lib/session";
 import { createFavoriteMealSchema } from "@/lib/validators/food";
 
@@ -37,17 +42,24 @@ export async function POST(request: Request) {
     return validationErrorResponse(parsed.error);
   }
 
-  const [created] = await db
-    .insert(favoriteMeals)
-    .values({
-      userId: session.user.id,
-      ...parsed.data,
-      servingSize: parsed.data.servingSize ?? null,
-      servingUnit: parsed.data.servingUnit ?? null,
-    })
-    .returning();
+  try {
+    const [created] = await db
+      .insert(favoriteMeals)
+      .values({
+        userId: session.user.id,
+        ...parsed.data,
+        servingSize: parsed.data.servingSize ?? null,
+        servingUnit: parsed.data.servingUnit ?? null,
+      })
+      .returning();
 
-  return NextResponse.json({ favorite: created }, { status: 201 });
+    return NextResponse.json({ favorite: created }, { status: 201 });
+  } catch (err) {
+    if (isUniqueViolation(err)) {
+      return NextResponse.json({ error: "Entry ID already exists" }, { status: 409 });
+    }
+    throw err;
+  }
 }
 
 export async function DELETE(request: Request) {

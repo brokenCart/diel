@@ -29,7 +29,7 @@ export function EntryRow({
     <>
       <div className="min-w-0 flex-1 text-left">
         <div className="truncate text-headline font-semibold">{entry.title}</div>
-        <div className="text-foot tabular-nums text-secondary">
+        <div className="line-clamp-2 break-words text-foot tabular-nums text-secondary">
           {entry.subtitle}
         </div>
       </div>
@@ -66,21 +66,30 @@ export function EntryRow({
         aria-hidden={!editing || undefined}
         inert={!editing ? true : undefined}
         className={cn(
-          "mt-5 shrink-0 transition-[width,margin,opacity,scale] duration-[var(--duration-state)] ease-ios",
+          "mt-5 shrink-0 grid transition-[grid-template-columns,opacity,scale] duration-[var(--duration-state)] ease-ios motion-reduce:transition-none",
           editing
-            ? "mr-3 w-6 scale-100 opacity-100"
-            : "pointer-events-none mr-0 w-0 scale-50 opacity-0"
+            ? "grid-cols-[1fr] scale-100 opacity-100"
+            : "pointer-events-none grid-cols-[0fr] scale-50 opacity-0"
         )}
       >
-        <button
-          type="button"
-          onClick={onDelete}
-          disabled={deleting}
-          aria-label={`Delete ${entry.title}, ${entry.value}`}
-          className="relative flex size-6 items-center justify-center rounded-full bg-red-500 text-white transition-transform duration-150 ease-ios active:scale-90 after:absolute after:-inset-2.5"
+        <div
+          className={cn(
+            "min-w-0",
+            editing ? "overflow-visible" : "overflow-hidden"
+          )}
         >
-          <Minus weight="bold" className="size-3.5" aria-hidden="true" />
-        </button>
+          <div className="pr-3">
+            <button
+              type="button"
+              onClick={onDelete}
+              disabled={deleting}
+              aria-label={`Delete ${entry.title}, ${entry.value}${entry.unit ? ` ${entry.unit}` : ""}`}
+              className="relative flex size-6 items-center justify-center rounded-full bg-red-500 text-white transition-transform duration-150 ease-ios after:absolute after:-inset-2.5 active:scale-[var(--motion-scale-press)]"
+            >
+              <Minus weight="bold" className="size-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
       </div>
       <IconTile domain={entry.domain} icon={entry.icon} className="my-3 mr-3" />
       <div className="min-w-0 flex-1 border-b border-separator py-3 pr-4">
@@ -123,31 +132,37 @@ export function EntryList({
   onEdit?: (entry: Entry) => void;
   renderDetail?: (entry: Entry) => ReactNode;
 }) {
-  const { dateStr, deleteLog, notifyError } = useDay();
+  const { dateStr, data, deleteLog, notifyError } = useDay();
+  const displayDate = data?.date ?? dateStr;
   const [editing, setEditing] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [prevDateStr, setPrevDateStr] = useState(dateStr);
+  if (dateStr !== prevDateStr) {
+    setPrevDateStr(dateStr);
+    if (editing) setEditing(false);
+  }
+  const [deletingIds, setDeletingIds] = useState<Set<string>>(() => new Set());
   const isEditing = editing && entries.length > 0;
 
   const entryKeys = entries.map((entry) => `${entry.domain}-${entry.id}`);
-  const entrySig = `${dateStr}:${entryKeys.join(",")}`;
+  const entrySig = `${displayDate}:${entryKeys.join(",")}`;
   const [tracker, setTracker] = useState<{
     dateStr: string;
     seen: string[];
     fresh: string[];
   }>(() => ({
-    dateStr,
+    dateStr: displayDate,
     seen: entryKeys,
     fresh: [],
   }));
 
   const prevSig = `${tracker.dateStr}:${tracker.seen.join(",")}`;
   if (entrySig !== prevSig) {
-    if (dateStr !== tracker.dateStr) {
-      setTracker({ dateStr, seen: entryKeys, fresh: [] });
+    if (displayDate !== tracker.dateStr) {
+      setTracker({ dateStr: displayDate, seen: entryKeys, fresh: [] });
     } else {
       const seenSet = new Set(tracker.seen);
       setTracker({
-        dateStr,
+        dateStr: displayDate,
         seen: entryKeys,
         fresh: entryKeys.filter((key) => !seenSet.has(key)),
       });
@@ -156,13 +171,19 @@ export function EntryList({
   const freshSet = new Set(tracker.fresh);
 
   async function handleDelete(entry: Entry) {
-    setDeletingId(entry.id);
+    if (deletingIds.has(entry.id)) return;
+    if (entries.length <= 1) setEditing(false);
+    setDeletingIds((prev) => new Set(prev).add(entry.id));
     try {
       await deleteLog(entry.domain, entry.id);
     } catch (err) {
       notifyError(messageOf(err, "Could not delete entry"));
     } finally {
-      setDeletingId(null);
+      setDeletingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(entry.id);
+        return next;
+      });
     }
   }
 
@@ -205,7 +226,7 @@ export function EntryList({
                   key={key}
                   entry={entry}
                   editing={isEditing}
-                  deleting={deletingId === entry.id}
+                  deleting={deletingIds.has(entry.id)}
                   fresh={freshSet.has(key)}
                   onDelete={() => handleDelete(entry)}
                   onEdit={onEdit ? () => onEdit(entry) : undefined}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   displayWeightValue,
   toCanonicalWeightKg,
@@ -24,8 +24,12 @@ interface DraftTemplateExercise {
   targetSets: string;
   targetReps: string;
   targetWeight: string;
+  initialWeight?: string;
+  initialWeightKg?: number | null;
   restSeconds: string;
 }
+
+const MAX_TEMPLATE_EXERCISES = 50;
 
 export function WorkoutTemplateForm({
   onDone,
@@ -42,17 +46,22 @@ export function WorkoutTemplateForm({
   );
   const [exercises, setExercises] = useState<DraftTemplateExercise[]>(() => {
     if (template && template.exercises.length > 0) {
-      return template.exercises.map((ex, idx) => ({
-        key: idx + 1,
-        exerciseName: ex.exerciseName,
-        targetSets: String(ex.targetSets),
-        targetReps: String(ex.targetReps),
-        targetWeight:
+      return template.exercises.map((ex, idx) => {
+        const displayWeight =
           ex.targetWeightKg !== null && ex.targetWeightKg > 0
             ? String(displayWeightValue(ex.targetWeightKg, unitSystem))
-            : "",
-        restSeconds: String(ex.restSeconds ?? 90),
-      }));
+            : "";
+        return {
+          key: idx + 1,
+          exerciseName: ex.exerciseName,
+          targetSets: String(ex.targetSets),
+          targetReps: String(ex.targetReps),
+          targetWeight: displayWeight,
+          initialWeight: displayWeight,
+          initialWeightKg: ex.targetWeightKg,
+          restSeconds: String(ex.restSeconds ?? 90),
+        };
+      });
     }
     return [
       {
@@ -65,20 +74,27 @@ export function WorkoutTemplateForm({
       },
     ];
   });
+  const nextKeyRef = useRef(exercises.reduce((max, ex) => Math.max(max, ex.key), 0) + 1);
   const [pickerKey, setPickerKey] = useState<number | null>(null);
 
   function addExercise() {
-    setExercises((prev) => [
-      ...prev,
-      {
-        key: (prev.at(-1)?.key ?? 0) + 1,
-        exerciseName: "",
-        targetSets: "3",
-        targetReps: "10",
-        targetWeight: "",
-        restSeconds: "90",
-      },
-    ]);
+    if (exercises.length >= MAX_TEMPLATE_EXERCISES) return;
+    const key = nextKeyRef.current++;
+    setExercises((prev) =>
+      prev.length >= MAX_TEMPLATE_EXERCISES
+        ? prev
+        : [
+            ...prev,
+            {
+              key,
+              exerciseName: "",
+              targetSets: "3",
+              targetReps: "10",
+              targetWeight: "",
+              restSeconds: "90",
+            },
+          ]
+    );
   }
 
   function patchExercise(key: number, patch: Partial<DraftTemplateExercise>) {
@@ -100,9 +116,13 @@ export function WorkoutTemplateForm({
       const targetReps = Math.max(1, Math.round(Number(ex.targetReps) || 0));
       const parsedWeight = Number(ex.targetWeight);
       const targetWeightKg =
-        ex.targetWeight.trim() !== "" && Number.isFinite(parsedWeight) && parsedWeight >= 0
-          ? toCanonicalWeightKg(parsedWeight, unitSystem)
-          : null;
+        ex.initialWeightKg !== undefined && ex.targetWeight === ex.initialWeight
+          ? ex.initialWeightKg
+          : ex.targetWeight.trim() !== "" &&
+              Number.isFinite(parsedWeight) &&
+              parsedWeight >= 0
+            ? toCanonicalWeightKg(parsedWeight, unitSystem)
+            : null;
       const parsedRest = Number(ex.restSeconds);
       const restSeconds =
         ex.restSeconds.trim() !== "" && Number.isFinite(parsedRest)
@@ -181,6 +201,7 @@ export function WorkoutTemplateForm({
                   aria-label={`Exercise ${index + 1} name`}
                   placeholder="Barbell Bench Press"
                   required
+                  pattern=".*\S.*"
                   maxLength={100}
                   value={ex.exerciseName}
                   onChange={(e) =>
@@ -203,12 +224,13 @@ export function WorkoutTemplateForm({
                   <button
                     type="button"
                     aria-label={`Remove exercise ${index + 1}`}
-                    onClick={() =>
+                    onClick={() => {
+                      setPickerKey((curr) => (curr === ex.key ? null : curr));
                       setExercises((prev) =>
                         prev.filter((row) => row.key !== ex.key)
-                      )
-                    }
-                    className="flex size-6 shrink-0 items-center justify-center rounded-full bg-red-500 text-white transition duration-150 ease-ios hover:opacity-90 active:scale-90"
+                      );
+                    }}
+                    className="relative flex size-6 shrink-0 items-center justify-center rounded-full bg-red-500 text-white transition duration-150 ease-ios after:absolute after:-inset-2 hover:opacity-90 active:scale-[var(--motion-scale-press)]"
                   >
                     <Minus weight="bold" className="size-3.5" aria-hidden="true" />
                   </button>
@@ -262,7 +284,7 @@ export function WorkoutTemplateForm({
                     type="number"
                     inputMode="decimal"
                     min={0}
-                    max={4400}
+                    max={unitSystem === "imperial" ? 4400 : 2000}
                     step="any"
                     placeholder="0"
                     aria-label={`Exercise ${index + 1} weight`}
@@ -294,7 +316,12 @@ export function WorkoutTemplateForm({
           ))}
         </Group>
 
-        <Button variant="quiet" onClick={addExercise} className="w-full">
+        <Button
+          variant="quiet"
+          disabled={exercises.length >= MAX_TEMPLATE_EXERCISES}
+          onClick={addExercise}
+          className="w-full"
+        >
           <Plus weight="bold" className="size-4" aria-hidden="true" />
           Add exercise
         </Button>

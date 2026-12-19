@@ -9,17 +9,22 @@ import type {
   AiMealEstimateResponseDto,
   AiSettingsDto,
 } from "@/lib/types";
-import type { MealType } from "@/lib/validators/food";
+import { MEAL_TYPES, type MealType } from "@/lib/validators/food";
 import { cn } from "@/lib/utils";
 import { useDay } from "@/components/day/day-provider";
 import { ErrorNote } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Group, SwitchRow } from "@/components/ui/form";
+import { Group, Segmented, SwitchRow } from "@/components/ui/form";
 import { Camera, Check, Sparkle, X } from "@/components/ui/icons";
 import { Collapsible } from "@/components/ui/motion";
 
 const MAX_PHOTO_DIMENSION = 1024;
+const MAX_RAW_PHOTO_BYTES = 15 * 1024 * 1024;
 const PHOTO_QUALITY = 0.82;
+const MEAL_OPTIONS = MEAL_TYPES.map((value) => ({
+  value,
+  label: value[0].toUpperCase() + value.slice(1),
+}));
 
 const CONFIDENCE_LABELS: Record<AiMealEstimateItemDto["confidence"], string> = {
   high: "High",
@@ -88,12 +93,15 @@ function compressImageFile(file: File): Promise<string> {
 
 export function AiMealLog({
   mealType,
+  onMealTypeChange,
   draft,
   onDraftChange,
   onEditItem,
   onDone,
+  sheetOpen = true,
 }: {
   mealType: MealType;
+  onMealTypeChange: (next: MealType) => void;
   draft: AiMealDraft;
   onDraftChange: (patch: Partial<AiMealDraft>) => void;
   onEditItem: (
@@ -102,12 +110,15 @@ export function AiMealLog({
     meta: { mealType: MealType | null; photoUrl: string | null }
   ) => void;
   onDone: () => void;
+  sheetOpen?: boolean;
 }) {
   const { createLog, logTimestamp, notify } = useDay();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const [settings, setSettings] = useState<AiSettingsDto | null>(null);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [missingKey, setMissingKey] = useState(false);
   const { text, imageDataUrl, savePhoto, result, selected } = draft;
   const [lastImage, setLastImage] = useState(imageDataUrl);
   if (imageDataUrl && imageDataUrl !== lastImage) setLastImage(imageDataUrl);
@@ -118,6 +129,18 @@ export function AiMealLog({
   if (error && error !== lastError) setLastError(error);
   // Only a failed estimate can be retried. Other errors need a different action.
   const [canRetry, setCanRetry] = useState(false);
+
+  useEffect(() => {
+    if (!sheetOpen) {
+      abortRef.current?.abort();
+    }
+  }, [sheetOpen]);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -139,7 +162,7 @@ export function AiMealLog({
     };
   }, []);
 
-  const configured = settings ? settings.hasAiApiKey : true;
+  const configured = missingKey ? false : settings ? settings.hasAiApiKey : true;
 
   async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -148,6 +171,10 @@ export function AiMealLog({
     setCanRetry(false);
     if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
       setError("Choose a JPEG, PNG, or WebP photo");
+      return;
+    }
+    if (file.size > MAX_RAW_PHOTO_BYTES) {
+      setError("Choose a photo smaller than 15 MB");
       return;
     }
     setError(null);
@@ -164,6 +191,9 @@ export function AiMealLog({
       setError("Enter a meal description or add a photo");
       return;
     }
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setEstimating(true);
     setCanRetry(true);
     setError(null);
@@ -171,49 +201,65 @@ export function AiMealLog({
       const res = await fetch("/api/ai/meal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           text: text.trim() || undefined,
           imageDataUrl: imageDataUrl ?? undefined,
           mealType,
           savePhoto: settings?.storageConfigured ? savePhoto : false,
         }),
-      }).catch(() => {
-        throw new Error("Could not estimate meal. Check your connection.");
       });
       const body = (await res.json().catch(() => ({}))) as Partial<
         AiMealEstimateResponseDto & { error?: string }
       >;
       if (!res.ok) {
+        if (res.status === 422) {
+          setMissingKey(true);
+          setCanRetry(false);
+        }
         throw new Error(body.error || "Could not estimate meal nutrition");
       }
+      if (abortRef.current !== controller) return;
       const next = body as AiMealEstimateResponseDto;
+      if (next.mealType) onMealTypeChange(next.mealType as MealType);
       onDraftChange({ result: next, selected: next.items.map(() => true) });
       if (next.photoSaveFailed) {
         notify("Meal estimated. Photo could not be saved.");
       }
     } catch (err) {
-      setError(messageOf(err, "Could not estimate meal nutrition"));
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      setError(
+        err instanceof TypeError
+          ? "Could not estimate meal. Check your connection."
+          : messageOf(err, "Could not estimate meal nutrition")
+      );
     } finally {
-      setEstimating(false);
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setEstimating(false);
+      }
     }
   }
 
   async function handleLogSelected() {
     if (!result) return;
-    const picked = result.items.filter((_, idx) => selected[idx]);
-    if (picked.length === 0) return;
+    const pickedIndices = result.items
+      .map((_, idx) => (selected[idx] ? idx : -1))
+      .filter((idx) => idx >= 0);
+    if (pickedIndices.length === 0) return;
 
     setLogging(true);
     setCanRetry(false);
     setError(null);
-    const targetMeal = (result.mealType as MealType | null) ?? mealType;
     const timestamp = logTimestamp();
+    const loggedIndices = new Set<number>();
     try {
-      for (const item of picked) {
+      for (const idx of pickedIndices) {
+        const item = result.items[idx];
         await createLog(
           "food",
           {
-            mealType: targetMeal,
+            mealType,
             name: item.name,
             calories: item.calories,
             proteinG: item.proteinG,
@@ -232,9 +278,18 @@ export function AiMealLog({
           // Undo in this notice removes this item only.
           `${item.name} logged`
         );
+        loggedIndices.add(idx);
       }
       onDone();
     } catch (err) {
+      if (loggedIndices.size > 0) {
+        // Remove already-logged items so retrying never creates duplicates.
+        const keep = (_: unknown, idx: number) => !loggedIndices.has(idx);
+        onDraftChange({
+          result: { ...result, items: result.items.filter(keep) },
+          selected: selected.filter(keep),
+        });
+      }
       setError(messageOf(err, "Could not log estimated meal"));
       setLogging(false);
     }
@@ -252,7 +307,7 @@ export function AiMealLog({
     chosenItems.reduce((sum, item) => sum + item.fatG, 0) * 10
   ) / 10;
 
-  if (settingsLoaded && !configured) {
+  if ((settingsLoaded || missingKey) && !configured) {
     return (
       <div className="space-y-4 rounded-2xl bg-group p-5 text-center">
         <p className="text-headline font-semibold">API key required</p>
@@ -444,6 +499,13 @@ export function AiMealLog({
                 P {totalProtein}g · C {totalCarbs}g · F {totalFat}g
               </span>
             </div>
+
+            <Segmented
+              ariaLabel="Meal"
+              options={MEAL_OPTIONS}
+              value={mealType}
+              onChange={onMealTypeChange}
+            />
 
             <Button
               size="lg"

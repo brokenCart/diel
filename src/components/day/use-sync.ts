@@ -34,13 +34,24 @@ export function useSync(
   });
   const running = useRef<Promise<SyncOutcome> | null>(null);
   const next = useRef<Promise<SyncOutcome> | null>(null);
+  const pagesCached = useRef(false);
 
   const sync = useCallback(async () => {
     async function run(): Promise<SyncOutcome> {
       setStatus("syncing");
       const outcome = await syncDatabase(db);
       setStatus(outcome.failure ?? "synced");
-      if (outcome.rejected.length > 0) onRejected(outcome.rejected[0]);
+      if (!outcome.failure && !pagesCached.current) {
+        pagesCached.current = true;
+        void cachePagesOffline(db.userId);
+      }
+      if (outcome.rejected.length === 1) {
+        onRejected(outcome.rejected[0]);
+      } else if (outcome.rejected.length > 1) {
+        onRejected(
+          `${outcome.rejected.length} entries were not saved. ${outcome.rejected[0]}`
+        );
+      }
       return outcome;
     }
     function start(): Promise<SyncOutcome> {
@@ -80,9 +91,7 @@ export function useSync(
     const handleOnline = () => void sync();
     const handleOffline = () => setStatus("offline");
 
-    void sync().then((failure) => {
-      if (!failure) void cachePagesOffline(db.userId);
-    });
+    void sync();
     document.addEventListener("visibilitychange", handleVisible);
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
@@ -96,11 +105,13 @@ export function useSync(
   const failed = enabled && (status === "offline" || status === "server");
   const hasPending = queue.pending > 0;
   useEffect(() => {
+    if (enabled && hasPending) void requestBackgroundSync();
+  }, [enabled, hasPending]);
+  useEffect(() => {
     if (!failed) return;
-    if (hasPending) void requestBackgroundSync();
     const timer = setTimeout(() => void sync(), RETRY_MS);
     return () => clearTimeout(timer);
-  }, [failed, hasPending, sync]);
+  }, [failed, sync]);
 
   return useMemo(
     () => ({ enabled, status, ...queue, sync, flush }),

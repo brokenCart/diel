@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { messageOf, sendJson } from "@/lib/api-client";
 import { resolveExerciseGuide } from "@/lib/health/exercise-guides";
 import { MUSCLE_GROUPS, MUSCLE_GROUP_LABELS } from "@/lib/health/exercises";
 import type { ExerciseLibraryItemDto } from "@/lib/types";
 import { EXERCISE_CATEGORIES } from "@/lib/validators/exercise";
+import { useDay } from "@/components/day/day-provider";
 import { capitalize } from "@/components/day/entries";
 import { ExerciseGuideContent } from "@/components/exercise/exercise-guide-sheet";
 import { ErrorNote } from "@/components/ui/alert";
@@ -23,7 +24,29 @@ async function fetchLibrary(): Promise<Response> {
   }
 }
 
-let cachedExercises: ExerciseLibraryItemDto[] | null = null;
+interface LibraryStoreState {
+  userId: string | null;
+  items: ExerciseLibraryItemDto[] | null;
+}
+
+let libraryState: LibraryStoreState = { userId: null, items: null };
+const libraryListeners = new Set<() => void>();
+
+function subscribeLibrary(listener: () => void) {
+  libraryListeners.add(listener);
+  return () => {
+    libraryListeners.delete(listener);
+  };
+}
+
+function getLibrarySnapshot() {
+  return libraryState;
+}
+
+function setLibraryItems(userId: string, items: ExerciseLibraryItemDto[]) {
+  libraryState = { userId, items };
+  for (const listener of libraryListeners) listener();
+}
 
 export function ExerciseLibraryPicker({
   open,
@@ -36,11 +59,22 @@ export function ExerciseLibraryPicker({
   onPick: (item: ExerciseLibraryItemDto) => void;
   defaultCategory?: string;
 }) {
-  const [items, setItems] = useState<ExerciseLibraryItemDto[]>(
-    () => cachedExercises ?? []
+  const { user } = useDay();
+  const store = useSyncExternalStore(
+    subscribeLibrary,
+    getLibrarySnapshot,
+    () => ({ userId: null, items: null })
   );
-  const [loading, setLoading] = useState(() => cachedExercises === null);
+  const cachedItems = store.userId === user.id ? store.items : null;
+  const items = cachedItems ?? [];
   const [error, setError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [lastDeleteError, setLastDeleteError] = useState<string | null>(null);
+  if (deleteError && deleteError !== lastDeleteError) {
+    setLastDeleteError(deleteError);
+  }
+  const [loadingRetry, setLoadingRetry] = useState(false);
+  const loading = cachedItems === null && !error;
   const [query, setQuery] = useState("");
   const [muscleGroup, setMuscleGroup] = useState<string>("all");
 
@@ -55,13 +89,23 @@ export function ExerciseLibraryPicker({
   }
   const [customName, setCustomName] = useState("");
   const [customCategory, setCustomCategory] = useState(defaultCategory);
+  const [prevDefaultCategory, setPrevDefaultCategory] = useState(defaultCategory);
+  if (defaultCategory !== prevDefaultCategory) {
+    setPrevDefaultCategory(defaultCategory);
+    if (!adding) setCustomCategory(defaultCategory);
+  }
   const [customMuscle, setCustomMuscle] = useState<string>("chest");
   const [customEquipment, setCustomEquipment] = useState("");
   const [savingCustom, setSavingCustom] = useState(false);
+  const [deletingIds, setDeletingIds] = useState<Set<string>>(() => new Set());
   const [customError, setCustomError] = useState<string | null>(null);
+  const [lastCustomError, setLastCustomError] = useState<string | null>(null);
+  if (customError && customError !== lastCustomError) {
+    setLastCustomError(customError);
+  }
 
   useEffect(() => {
-    if (!open || cachedExercises !== null) return;
+    if (!open || cachedItems !== null) return;
     let active = true;
     void (async () => {
       try {
@@ -71,23 +115,20 @@ export function ExerciseLibraryPicker({
           error?: string;
         };
         if (!res.ok) throw new Error(body.error || "Could not load exercises");
-        cachedExercises = body.exercises ?? [];
         if (active) {
-          setItems(cachedExercises);
           setError(null);
-          setLoading(false);
+          setLibraryItems(user.id, body.exercises ?? []);
         }
       } catch (err) {
         if (active) {
           setError(messageOf(err, "Could not load exercises"));
-          setLoading(false);
         }
       }
     })();
     return () => {
       active = false;
     };
-  }, [open]);
+  }, [open, cachedItems, user.id]);
 
   const filtered = items.filter((item) => {
     if (muscleGroup !== "all" && item.muscleGroup !== muscleGroup) {
@@ -103,7 +144,7 @@ export function ExerciseLibraryPicker({
   });
 
   async function retryLoad() {
-    setLoading(true);
+    setLoadingRetry(true);
     setError(null);
     try {
       const res = await fetchLibrary();
@@ -112,12 +153,11 @@ export function ExerciseLibraryPicker({
         error?: string;
       };
       if (!res.ok) throw new Error(body.error || "Could not load exercises");
-      cachedExercises = body.exercises ?? [];
-      setItems(cachedExercises);
+      setLibraryItems(user.id, body.exercises ?? []);
     } catch (err) {
       setError(messageOf(err, "Could not load exercises"));
     } finally {
-      setLoading(false);
+      setLoadingRetry(false);
     }
   }
 
@@ -138,9 +178,7 @@ export function ExerciseLibraryPicker({
           equipment: customEquipment.trim() || null,
         }
       );
-      const next = [exercise, ...items];
-      cachedExercises = next;
-      setItems(next);
+      setLibraryItems(user.id, [exercise, ...items]);
       setAdding(false);
       setCustomName("");
       setCustomEquipment("");
@@ -153,17 +191,27 @@ export function ExerciseLibraryPicker({
   }
 
   async function deleteCustomExercise(id: string) {
+    if (deletingIds.has(id)) return;
+    setDeleteError(null);
+    setDeletingIds((prev) => new Set(prev).add(id));
     try {
       await sendJson(
         `/api/exercise/library/${id}`,
         "DELETE",
         "Could not delete exercise"
       );
-      const next = items.filter((item) => item.id !== id);
-      cachedExercises = next;
-      setItems(next);
+      setLibraryItems(
+        user.id,
+        items.filter((item) => item.id !== id)
+      );
     } catch (err) {
-      setError(messageOf(err, "Could not delete exercise"));
+      setDeleteError(messageOf(err, "Could not delete exercise"));
+    } finally {
+      setDeletingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   }
 
@@ -176,12 +224,15 @@ export function ExerciseLibraryPicker({
             placeholder="Search exercises"
             value={query}
             onValueChange={setQuery}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.preventDefault();
+            }}
             className="h-10 flex-1 rounded-xl bg-group"
           />
           <button
             type="button"
             onClick={onClose}
-            className="h-10 shrink-0 rounded-xl bg-group px-3 text-foot font-semibold text-secondary transition duration-150 ease-ios hover:text-label active:scale-95"
+            className="h-10 shrink-0 rounded-xl bg-group px-3 text-foot font-semibold text-secondary transition duration-150 ease-ios hover:text-label active:scale-[var(--motion-scale-press)]"
           >
             Close
           </button>
@@ -207,9 +258,13 @@ export function ExerciseLibraryPicker({
           ))}
         </div>
 
+        <Collapsible open={Boolean(deleteError)}>
+          {lastDeleteError ? <ErrorNote>{lastDeleteError}</ErrorNote> : null}
+        </Collapsible>
+
         {error ? (
           <ErrorNote onRetry={() => void retryLoad()}>{error}</ErrorNote>
-        ) : loading ? (
+        ) : loading || loadingRetry ? (
           <div className="space-y-1.5">
             {[0, 1, 2].map((i) => (
               <div key={i} className="h-11 animate-pulse rounded-xl bg-group" />
@@ -230,7 +285,7 @@ export function ExerciseLibraryPicker({
                 const previewOpen = previewId === item.id;
                 return (
                   <div key={item.id}>
-                    <div className="flex items-center gap-1.5 pr-2">
+                    <div className="flex items-center gap-2.5 pr-2.5">
                       <button
                         type="button"
                         onClick={() => onPick(item)}
@@ -239,7 +294,7 @@ export function ExerciseLibraryPicker({
                         <span className="min-w-0 truncate text-sub font-semibold">
                           {item.name}
                         </span>
-                        <span className="shrink-0 text-foot text-secondary">
+                        <span className="max-w-[45%] shrink-0 truncate text-foot text-secondary">
                           {[
                             item.muscleGroup
                               ? MUSCLE_GROUP_LABELS[item.muscleGroup] ??
@@ -263,7 +318,7 @@ export function ExerciseLibraryPicker({
                             )
                           }
                           className={cn(
-                            "flex size-7 shrink-0 items-center justify-center rounded-full transition duration-150 ease-ios active:scale-90",
+                            "relative flex size-7 shrink-0 items-center justify-center rounded-full transition duration-150 ease-ios after:absolute after:-inset-1.5 active:scale-[var(--motion-scale-press)]",
                             previewOpen
                               ? "bg-orange-500/15 text-exercise"
                               : "bg-fill text-secondary hover:text-label"
@@ -279,9 +334,10 @@ export function ExerciseLibraryPicker({
                       {item.isCustom ? (
                         <button
                           type="button"
+                          disabled={deletingIds.has(item.id)}
                           aria-label={`Delete custom exercise ${item.name}`}
                           onClick={() => void deleteCustomExercise(item.id)}
-                          className="flex size-6 shrink-0 items-center justify-center rounded-full bg-red-500 text-white transition duration-150 ease-ios hover:opacity-90 active:scale-90"
+                          className="relative flex size-6 shrink-0 items-center justify-center rounded-full bg-red-500 text-white transition duration-150 ease-ios after:absolute after:-inset-2 hover:opacity-90 active:scale-[var(--motion-scale-press)] disabled:opacity-50"
                         >
                           <Minus weight="bold" className="size-3" aria-hidden="true" />
                         </button>
@@ -319,7 +375,13 @@ export function ExerciseLibraryPicker({
                 maxLength={100}
                 value={customName}
                 onChange={(e) => setCustomName(e.target.value)}
-                className="h-10 w-full rounded-xl bg-fill px-3 text-sub outline-none placeholder:text-secondary"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void createCustomExercise();
+                  }
+                }}
+                className="h-10 w-full rounded-xl bg-fill px-3 text-sub outline-none placeholder:text-secondary focus-visible:outline-2 focus-visible:outline-water"
               />
               <div className="flex flex-wrap gap-1.5">
                 {EXERCISE_CATEGORIES.map((cat) => (
@@ -328,7 +390,7 @@ export function ExerciseLibraryPicker({
                     type="button"
                     onClick={() => setCustomCategory(cat)}
                     className={cn(
-                      "h-7 rounded-full px-2.5 text-cap font-semibold transition duration-150 ease-ios active:scale-95",
+                      "h-7 rounded-full px-2.5 text-cap font-semibold transition duration-150 ease-ios active:scale-[var(--motion-scale-press)]",
                       customCategory === cat
                         ? "bg-label text-inverse"
                         : "bg-fill text-secondary hover:text-label"
@@ -345,7 +407,7 @@ export function ExerciseLibraryPicker({
                     type="button"
                     onClick={() => setCustomMuscle(mg)}
                     className={cn(
-                      "h-7 shrink-0 rounded-full px-2.5 text-cap font-semibold transition duration-150 ease-ios active:scale-95",
+                      "h-7 shrink-0 rounded-full px-2.5 text-cap font-semibold transition duration-150 ease-ios active:scale-[var(--motion-scale-press)]",
                       customMuscle === mg
                         ? "bg-label text-inverse"
                         : "bg-fill text-secondary hover:text-label"
@@ -362,9 +424,17 @@ export function ExerciseLibraryPicker({
                 maxLength={40}
                 value={customEquipment}
                 onChange={(e) => setCustomEquipment(e.target.value)}
-                className="h-10 w-full rounded-xl bg-fill px-3 text-sub outline-none placeholder:text-secondary"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void createCustomExercise();
+                  }
+                }}
+                className="h-10 w-full rounded-xl bg-fill px-3 text-sub outline-none placeholder:text-secondary focus-visible:outline-2 focus-visible:outline-water"
               />
-              {customError ? <ErrorNote>{customError}</ErrorNote> : null}
+              <Collapsible open={Boolean(customError)}>
+                {lastCustomError ? <ErrorNote>{lastCustomError}</ErrorNote> : null}
+              </Collapsible>
               <div className="flex gap-2">
                 <Button
                   variant="quiet"
@@ -387,6 +457,7 @@ export function ExerciseLibraryPicker({
               type="button"
               onClick={() => {
                 setCustomName(query.trim());
+                setCustomCategory(defaultCategory);
                 setAdding(true);
               }}
               className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-group py-2.5 text-foot font-semibold text-exercise transition duration-150 ease-ios hover:opacity-85 active:scale-[var(--motion-scale-press)]"

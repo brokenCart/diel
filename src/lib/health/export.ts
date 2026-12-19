@@ -1,9 +1,14 @@
-const FORMULA_PREFIX_CHARS = new Set(["=", "+", "-", "@", "\t", "\r"]);
+const FORMULA_PREFIX_CHARS = new Set(["=", "+", "-", "@", "\t", "\r", "\n"]);
 
 export function sanitizeCsvCell(value: unknown): string {
   if (value === null || value === undefined) return "";
   let str = String(value);
-  if (str.length > 0 && FORMULA_PREFIX_CHARS.has(str[0])) {
+  const trimmed = str.trimStart();
+  if (
+    str.length > 0 &&
+    (FORMULA_PREFIX_CHARS.has(str[0]) ||
+      (trimmed.length > 0 && FORMULA_PREFIX_CHARS.has(trimmed[0])))
+  ) {
     str = `'${str}`;
   }
   if (str.includes('"') || str.includes(",") || str.includes("\n") || str.includes("\r")) {

@@ -153,7 +153,12 @@ export function ExerciseGuideSheet({
 }) {
   // Retain the last selected guide while the sheet slides shut.
   const [lastEntry, setLastEntry] = useState<GuideSheetEntry | null>(entry);
-  if (entry && entry !== lastEntry) {
+  if (
+    entry &&
+    (entry.guide.slug !== lastEntry?.guide.slug ||
+      entry.isFallback !== lastEntry?.isFallback ||
+      entry.title !== lastEntry?.title)
+  ) {
     setLastEntry(entry);
   }
 

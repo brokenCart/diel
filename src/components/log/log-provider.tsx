@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -89,8 +90,18 @@ export function LogProvider({ children }: { children: ReactNode }) {
     key: 0,
     direction: "none",
   });
+  // Unmounts closed sheet contents after the 280ms slide-out finishes so
+  // camera streams, timers, and drafts never linger in the hidden dialog.
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    if (state.open || !mounted) return;
+    const timer = window.setTimeout(() => setMounted(false), 300);
+    return () => window.clearTimeout(timer);
+  }, [state.open, mounted]);
 
   const openLog = useCallback<LogContextValue["openLog"]>((kind, options) => {
+    setMounted(true);
     setState((prev) => ({
       open: true,
       kind,
@@ -131,7 +142,7 @@ export function LogProvider({ children }: { children: ReactNode }) {
     <LogContext.Provider value={value}>
       {children}
       <Sheet open={state.open} onClose={close} title={title}>
-        {state.key === 0 ? null : (
+        {state.key === 0 || !mounted ? null : (
           <ViewSwap
             swapKey={state.key}
             direction={state.direction}
@@ -148,6 +159,7 @@ export function LogProvider({ children }: { children: ReactNode }) {
                 initialLog={state.foodLog}
                 meal={state.meal}
                 initialTab={state.foodTab}
+                sheetOpen={state.open}
                 onDone={close}
               />
             ) : state.kind === "exercise" ? (
@@ -155,6 +167,7 @@ export function LogProvider({ children }: { children: ReactNode }) {
                 initialLog={state.exerciseLog}
                 template={state.template}
                 initialExercise={state.exercise}
+                sheetOpen={state.open}
                 onDone={close}
               />
             ) : state.kind === "template" ? (

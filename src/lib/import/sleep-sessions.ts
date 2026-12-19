@@ -31,7 +31,7 @@ function coveredMinutes(segments: SleepSegment[]): number {
   let total = 0;
   let until = -Infinity;
   for (const { start, end } of [...segments].sort((a, b) => a.start - b.start)) {
-    if (end <= until) continue;
+    if (!(end > start) || end <= until) continue;
     total += end - Math.max(start, until);
     until = end;
   }
@@ -127,6 +127,7 @@ export function buildSleepRecords(segments: SleepSegment[], timezone: string): I
   const sessions = [...bySource.values()]
     .flatMap(splitSessions)
     .filter((session) => {
+      if (!session.segments.some((s) => s.stage !== "awake")) return false;
       const minutes = minutesBetween(session.start, session.end);
       return minutes >= MIN_SESSION_MINUTES && minutes <= MAX_SESSION_MINUTES;
     })

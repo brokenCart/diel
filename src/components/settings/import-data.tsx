@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { messageOf, sendJson } from "@/lib/api-client";
+import { isValidTimezone } from "@/lib/health/reminders";
+import { currentZoneId } from "@/lib/health/timezones";
 import { formatNumber } from "@/lib/health/units";
 import { CSV_TEMPLATE } from "@/lib/import/diel-csv";
 import { parseImportFile, type ParsedImport } from "@/lib/import/parse-file";
@@ -219,7 +221,13 @@ function ReviewStep({
   );
 }
 
-function ImportFlow({ onDone }: { onDone: () => void }) {
+function ImportFlow({
+  onDone,
+  onBusyChange,
+}: {
+  onDone: () => void;
+  onBusyChange: (busy: boolean) => void;
+}) {
   const { data, refresh } = useDay();
   const fileInput = useRef<HTMLInputElement>(null);
   const running = useRef<AbortController | null>(null);
@@ -229,6 +237,10 @@ function ImportFlow({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
   if (error && error !== lastError) setLastError(error);
+
+  useEffect(() => {
+    onBusyChange(step.name === "importing");
+  }, [onBusyChange, step.name]);
 
   useEffect(() => {
     let active = true;
@@ -246,8 +258,9 @@ function ImportFlow({ onDone }: { onDone: () => void }) {
       active = false;
       // Closing the sheet stops whatever is running.
       running.current?.abort();
+      onBusyChange(false);
     };
-  }, []);
+  }, [onBusyChange]);
 
   function begin(): AbortController {
     running.current?.abort();
@@ -264,9 +277,17 @@ function ImportFlow({ onDone }: { onDone: () => void }) {
     const { signal } = begin();
     setStep({ name: "reading", progress: 0 });
     try {
+      const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const browserZone = detected ? currentZoneId(detected) : "UTC";
+      const prefZone = data?.preferences.timezone;
+      const timezone =
+        prefZone && prefZone !== "UTC" && isValidTimezone(prefZone)
+          ? prefZone
+          : isValidTimezone(browserZone)
+            ? browserZone
+            : "UTC";
       const parsed = await parseImportFile(file, {
-        timezone:
-          data?.preferences.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+        timezone,
         signal,
         onProgress: (progress) => {
           if (!signal.aborted) setStep({ name: "reading", progress });
@@ -299,7 +320,8 @@ function ImportFlow({ onDone }: { onDone: () => void }) {
         "/api/imports",
         "POST",
         "Could not start the import",
-        { source: parsed.source }
+        { source: parsed.source },
+        signal
       );
       jobId = created.import.id;
       for (let i = 0; i < records.length; i += MAX_IMPORT_BATCH) {
@@ -309,7 +331,8 @@ function ImportFlow({ onDone }: { onDone: () => void }) {
           `/api/imports/${jobId}/records`,
           "POST",
           "Could not import entries",
-          { records: batch }
+          { records: batch },
+          signal
         );
         imported += result.imported;
         skipped += result.skipped;
@@ -317,9 +340,14 @@ function ImportFlow({ onDone }: { onDone: () => void }) {
           setStep({ name: "importing", done: i + batch.length, total: records.length });
         }
       }
-      await sendJson(`/api/imports/${jobId}`, "PATCH", "Could not finish the import", {
-        status: "completed",
-      });
+      signal.throwIfAborted();
+      await sendJson(
+        `/api/imports/${jobId}`,
+        "PATCH",
+        "Could not finish the import",
+        { status: "completed" },
+        signal
+      );
       if (!signal.aborted) setStep({ name: "done", imported, skipped });
     } catch (err) {
       const message = signal.aborted
@@ -433,9 +461,16 @@ export function ImportRow({ onClick }: { onClick: () => void }) {
 }
 
 export function ImportSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
   return (
-    <Sheet open={open} onClose={onClose} title="Import data">
-      {open ? <ImportFlow onDone={onClose} /> : null}
+    <Sheet
+      open={open}
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      title="Import data"
+    >
+      {open ? <ImportFlow onDone={onClose} onBusyChange={setBusy} /> : null}
     </Sheet>
   );
 }

@@ -112,9 +112,12 @@ function parseTextFile(text: string, timezone: string): ParserOutput {
 
 async function parseArchive(file: Blob, options: ParseOptions): Promise<ParserOutput> {
   const entries = (await readZipEntries(file)).filter(
-    (entry) => !entry.name.endsWith("/") && !entry.name.startsWith("__MACOSX/")
+    (entry) =>
+      !/[\\/]$/.test(entry.name) &&
+      !entry.name.startsWith("__MACOSX/") &&
+      !entry.name.startsWith("__MACOSX\\")
   );
-  const baseName = (entry: ZipEntry) => entry.name.split("/").pop()!.toLowerCase();
+  const baseName = (entry: ZipEntry) => entry.name.split(/[\\/]/).pop()!.toLowerCase();
   const read = async (entry: ZipEntry) =>
     parseTextFile(await readAll(await entry.open(), entry.size, options), options.timezone);
 

@@ -7,6 +7,7 @@ import { useDay } from "@/components/day/day-provider";
 import { SheetForm } from "@/components/log/sheet-form";
 import { Button } from "@/components/ui/button";
 import { FieldRow, Group, ValueRow } from "@/components/ui/form";
+import { Reveal } from "@/components/ui/motion";
 import { SelectRow } from "@/components/ui/select";
 import { Sheet } from "@/components/ui/sheet";
 
@@ -119,6 +120,9 @@ function ApiKeyForm({
 export function AiSettings() {
   const { notify, notifyError } = useDay();
   const [settings, setSettings] = useState<AiSettingsDto | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [updatingProvider, setUpdatingProvider] = useState(false);
   const [keySheetOpen, setKeySheetOpen] = useState(false);
 
   useEffect(() => {
@@ -126,22 +130,49 @@ export function AiSettings() {
     void (async () => {
       try {
         const res = await fetch("/api/ai/settings", { cache: "no-store" });
-        if (!res.ok) return;
+        if (!res.ok) {
+          const body = (await res.json().catch(() => ({}))) as { error?: string };
+          if (active) setLoadError(body.error || "Could not load AI settings");
+          return;
+        }
         const body = (await res.json()) as AiSettingsDto;
-        if (active) setSettings(body);
+        if (active) {
+          setSettings(body);
+          setLoadError(null);
+        }
       } catch {
-        // Hide quietly offline so Settings keeps working without a connection.
+        if (active) setLoadError("AI settings are unavailable offline.");
       }
     })();
     return () => {
       active = false;
     };
-  }, []);
+  }, [reloadKey]);
 
+  if (loadError) {
+    return (
+      <Group title="AI" headingLevel="h2" className="bg-surface">
+        <div className="flex items-center justify-between gap-3 px-4 py-3">
+          <p className="text-sub text-secondary">{loadError}</p>
+          <Button
+            variant="quiet"
+            onClick={() => {
+              setLoadError(null);
+              setReloadKey((key) => key + 1);
+            }}
+            className="h-8 shrink-0 px-3 text-sub"
+          >
+            Retry
+          </Button>
+        </div>
+      </Group>
+    );
+  }
   if (!settings) return null;
 
   async function updateProvider(nextProvider: AiProvider) {
-    if (!settings || nextProvider === settings.aiProvider) return;
+    if (!settings || updatingProvider || nextProvider === settings.aiProvider) return;
+    setUpdatingProvider(true);
     try {
       const updated = await sendJson<AiSettingsDto>(
         "/api/ai/settings",
@@ -157,13 +188,19 @@ export function AiSettings() {
       );
     } catch (err) {
       notifyError(messageOf(err, "Could not update AI provider"));
+    } finally {
+      setUpdatingProvider(false);
     }
   }
 
-  const keyStatus = settings.hasAiApiKey ? "Saved" : "Not set";
+  const keyStatus = updatingProvider
+    ? "Updating"
+    : settings.hasAiApiKey
+      ? "Saved"
+      : "Not set";
 
   return (
-    <>
+    <Reveal>
       <Group
         title="AI"
         headingLevel="h2"
@@ -179,7 +216,9 @@ export function AiSettings() {
         <ValueRow
           label="API key"
           value={keyStatus}
-          onClick={() => setKeySheetOpen(true)}
+          onClick={() => {
+            if (!updatingProvider) setKeySheetOpen(true);
+          }}
         />
       </Group>
 
@@ -196,6 +235,6 @@ export function AiSettings() {
           />
         ) : null}
       </Sheet>
-    </>
+    </Reveal>
   );
 }

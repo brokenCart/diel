@@ -15,7 +15,7 @@ import { ErrorNote } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FieldRow, Group, Segmented, SwitchRow } from "@/components/ui/form";
 import { CaretRight } from "@/components/ui/icons";
-import { FlowItem, PageTransition } from "@/components/ui/motion";
+import { Collapsible, FlowItem, PageTransition } from "@/components/ui/motion";
 import { Sheet } from "@/components/ui/sheet";
 import { ThemeControl } from "@/components/ui/theme-control";
 import { AiSettings } from "./ai-settings";
@@ -45,14 +45,23 @@ async function leaveDevice(userId: string) {
   window.location.assign("/login");
 }
 
-function DeleteAccountForm({ onCancel }: { onCancel: () => void }) {
+function DeleteAccountForm({
+  onCancel,
+  onDeletingChange,
+}: {
+  onCancel: () => void;
+  onDeletingChange: (deleting: boolean) => void;
+}) {
   const { user } = useDay();
   const [confirmation, setConfirmation] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lastError, setLastError] = useState<string | null>(null);
+  if (error && error !== lastError) setLastError(error);
 
   async function handleDelete() {
     setDeleting(true);
+    onDeletingChange(true);
     setError(null);
     try {
       await sendJson("/api/account", "DELETE", "Could not delete account");
@@ -60,11 +69,13 @@ function DeleteAccountForm({ onCancel }: { onCancel: () => void }) {
     } catch (err) {
       setError(messageOf(err, "Could not delete account"));
       setDeleting(false);
+      onDeletingChange(false);
     }
   }
 
   return (
     <form
+      noValidate
       className="space-y-5 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-1"
       onSubmit={(e) => {
         e.preventDefault();
@@ -85,9 +96,11 @@ function DeleteAccountForm({ onCancel }: { onCancel: () => void }) {
           onChange={(e) => setConfirmation(e.target.value)}
         />
       </Group>
-      {error ? <ErrorNote>{error}</ErrorNote> : null}
+      <Collapsible open={Boolean(error)}>
+        <div>{lastError ? <ErrorNote>{lastError}</ErrorNote> : null}</div>
+      </Collapsible>
       <div className="grid grid-cols-2 gap-3">
-        <Button variant="quiet" size="lg" onClick={onCancel}>
+        <Button variant="quiet" size="lg" disabled={deleting} onClick={onCancel}>
           Cancel
         </Button>
         <Button
@@ -104,19 +117,58 @@ function DeleteAccountForm({ onCancel }: { onCancel: () => void }) {
 }
 
 function ExportRow({ format }: { format: "json" | "csv" }) {
+  const { sync, notifyError } = useDay();
+  const [exporting, setExporting] = useState(false);
+
+  async function download() {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      await sync.flush().catch(() => undefined);
+      const res = await fetch(`/api/export?format=${format}`, { cache: "no-store" });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error || `Could not export ${format.toUpperCase()}`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const match = /filename="([^"]+)"/.exec(
+        res.headers.get("Content-Disposition") ?? ""
+      );
+      link.href = url;
+      link.download = match?.[1] ?? `diel-export.${format}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      notifyError(
+        messageOf(err, `Could not export ${format.toUpperCase()}. Check your connection.`)
+      );
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
-    <a
-      href={`/api/export?format=${format}`}
-      download
-      className="group flex h-12 items-center justify-between px-4 text-headline transition-colors duration-150 hover:bg-fill/60 active:bg-fill"
+    <button
+      type="button"
+      onClick={() => void download()}
+      disabled={exporting}
+      className="group flex h-12 w-full items-center justify-between px-4 text-headline transition-colors duration-150 hover:bg-fill/60 active:bg-fill disabled:opacity-50"
     >
-      Export {format.toUpperCase()}
+      <span>
+        {exporting
+          ? `Exporting ${format.toUpperCase()}`
+          : `Export ${format.toUpperCase()}`}
+      </span>
       <CaretRight
         weight="bold"
         className="size-4 text-secondary transition-transform duration-200 ease-ios group-hover:translate-x-0.5"
         aria-hidden="true"
       />
-    </a>
+    </button>
   );
 }
 
@@ -308,6 +360,7 @@ export function SettingsScreen() {
   const { user, data, error, refresh, savePreferences, notify, notifyError, sync } =
     useDay();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -315,6 +368,8 @@ export function SettingsScreen() {
   const [signingOut, setSigningOut] = useState(false);
   // Entries that signing out would lose. Kept while the sheet closes.
   const [unsynced, setUnsynced] = useState({ open: false, count: 0 });
+  const [lastError, setLastError] = useState<string | null>(null);
+  if (error && error !== lastError) setLastError(error);
 
   useEffect(() => {
     let active = true;
@@ -383,7 +438,9 @@ export function SettingsScreen() {
           >
             <Avatar name={user.name || user.email} className="size-12 text-title" />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-headline font-semibold">{user.name}</span>
+              <span className="block truncate text-headline font-semibold">
+                {user.name || user.email}
+              </span>
               <span className="block truncate text-sub text-secondary">{user.email}</span>
             </span>
             <CaretRight
@@ -393,9 +450,13 @@ export function SettingsScreen() {
             />
           </button>
         </header>
-        {error ? (
-          <ErrorNote onRetry={data ? undefined : refresh}>{error}</ErrorNote>
-        ) : null}
+        <Collapsible open={Boolean(error)}>
+          <div>
+            {lastError ? (
+              <ErrorNote onRetry={data ? undefined : refresh}>{lastError}</ErrorNote>
+            ) : null}
+          </div>
+        </Collapsible>
 
         {data ? (
           <Goals prefs={data.preferences} save={save} />
@@ -531,10 +592,17 @@ export function SettingsScreen() {
 
         <Sheet
           open={confirmingDelete}
-          onClose={() => setConfirmingDelete(false)}
+          onClose={() => {
+            if (!deletingAccount) setConfirmingDelete(false);
+          }}
           title="Delete account"
         >
-          <DeleteAccountForm onCancel={() => setConfirmingDelete(false)} />
+          {confirmingDelete ? (
+            <DeleteAccountForm
+              onCancel={() => setConfirmingDelete(false)}
+              onDeletingChange={setDeletingAccount}
+            />
+          ) : null}
         </Sheet>
       </div>
     </PageTransition>

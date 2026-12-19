@@ -34,7 +34,9 @@ async function servePage(request: Request, event: ExtendableEvent): Promise<Resp
 
   const network = fetch(request).then((response) => {
     if (response.status >= 500 && cached) throw new Error("Server error");
-    if (APP_ROUTES.includes(pathname) && isCacheablePage(response)) {
+    if (response.redirected && new URL(response.url).pathname === "/login") {
+      event.waitUntil(caches.delete(PAGES_CACHE));
+    } else if (APP_ROUTES.includes(pathname) && isCacheablePage(response)) {
       event.waitUntil(cache.put(pathname, response.clone()));
     }
     return response;
@@ -54,6 +56,11 @@ async function servePage(request: Request, event: ExtendableEvent): Promise<Resp
 /** Caches every app page, so one online visit makes all of them work offline. */
 async function cachePages({ replace }: { replace: boolean }): Promise<void> {
   const cache = await caches.open(PAGES_CACHE);
+  if (replace) {
+    await Promise.all(
+      APP_ROUTES.map((route) => cache.delete(route, { ignoreVary: true }))
+    );
+  }
   await Promise.allSettled(
     APP_ROUTES.map(async (route) => {
       if (!replace && (await cache.match(route, { ignoreVary: true }))) return;
@@ -66,9 +73,15 @@ async function cachePages({ replace }: { replace: boolean }): Promise<void> {
 async function cachePagesFor(userId: string): Promise<void> {
   const cache = await caches.open(PAGES_CACHE);
   const owner = await (await cache.match(OWNER_KEY))?.text();
-  // The pages contain the account name, so another user's copies are replaced.
-  await cachePages({ replace: owner !== userId });
-  await cache.put(OWNER_KEY, new Response(userId));
+  if (owner !== userId) {
+    await cache.delete(OWNER_KEY);
+    await Promise.all(
+      APP_ROUTES.map((route) => cache.delete(route, { ignoreVary: true }))
+    );
+    await cache.put(OWNER_KEY, new Response(userId));
+  }
+  // Any route that fails to fetch stays absent rather than serving the previous account's shell.
+  await cachePages({ replace: false });
 }
 
 async function syncOutboxes(): Promise<void> {

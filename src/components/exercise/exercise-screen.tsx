@@ -8,7 +8,7 @@ import {
   resolveExerciseGuide,
   type ExerciseGuide,
 } from "@/lib/health/exercise-guides";
-import { formatReadableDate } from "@/lib/health/dates";
+import { formatReadableDate, getLocalDateStrFromTimestamp } from "@/lib/health/dates";
 import {
   formatDistance,
   formatDuration,
@@ -120,13 +120,23 @@ function Templates({ templates }: { templates: WorkoutTemplateDto[] }) {
   const { deleteTemplate, notifyError } = useDay();
   const { openLog } = useLog();
   const [editing, setEditing] = useState(false);
+  const [deletingIds, setDeletingIds] = useState<Set<string>>(() => new Set());
   const isEditing = editing && templates.length > 0;
 
   async function removeTemplate(template: WorkoutTemplateDto) {
+    if (deletingIds.has(template.id)) return;
+    if (templates.length <= 1) setEditing(false);
+    setDeletingIds((prev) => new Set(prev).add(template.id));
     try {
       await deleteTemplate(template.id);
     } catch (err) {
       notifyError(messageOf(err, "Could not delete template"));
+    } finally {
+      setDeletingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(template.id);
+        return next;
+      });
     }
   }
 
@@ -141,7 +151,7 @@ function Templates({ templates }: { templates: WorkoutTemplateDto[] }) {
           <button
             type="button"
             onClick={() => setEditing((v) => !v)}
-            className="-mr-2 rounded-full px-3 py-1.5 text-sub font-semibold text-secondary transition duration-150 ease-ios hover:text-label active:scale-95"
+            className="-mr-2 rounded-full px-3 py-1.5 text-sub font-semibold text-secondary transition duration-150 ease-ios hover:text-label active:scale-[var(--motion-scale-press)]"
           >
             {isEditing ? "Done" : "Edit"}
           </button>
@@ -150,20 +160,20 @@ function Templates({ templates }: { templates: WorkoutTemplateDto[] }) {
       <ul className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto scroll-px-4 px-4 sm:mx-0 sm:px-0 lg:grid lg:grid-cols-3 lg:overflow-visible 2xl:grid-cols-4">
         {templates.map((template) => (
           <li key={template.id} className="w-48 shrink-0 snap-start lg:w-auto lg:min-w-0">
-            <div className={cardBase}>
-              <div className="flex w-full items-start justify-between gap-2">
-                <IconTile
-                  domain="exercise"
-                  icon={CATEGORY_ICONS[template.category]}
-                  className="transition-transform duration-200 ease-ios group-hover:scale-105"
-                />
-                {isEditing ? (
+            {isEditing ? (
+              <div className={cardBase}>
+                <div className="flex w-full items-start justify-between gap-2">
+                  <IconTile
+                    domain="exercise"
+                    icon={CATEGORY_ICONS[template.category]}
+                    className="transition-transform duration-200 ease-ios group-hover:scale-105 motion-reduce:group-hover:scale-100"
+                  />
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       aria-label={`Edit ${template.name}`}
                       onClick={() => openLog("template", { template })}
-                      className="flex size-7 items-center justify-center rounded-full bg-fill text-label transition duration-150 ease-ios hover:bg-fill/80 active:scale-90"
+                      className="flex size-7 items-center justify-center rounded-full bg-fill text-label transition duration-150 ease-ios hover:bg-fill/80 active:scale-[var(--motion-scale-press)]"
                     >
                       <PencilSimple
                         weight="bold"
@@ -173,42 +183,59 @@ function Templates({ templates }: { templates: WorkoutTemplateDto[] }) {
                     </button>
                     <button
                       type="button"
+                      disabled={deletingIds.has(template.id)}
                       aria-label={`Delete ${template.name}`}
                       onClick={() => void removeTemplate(template)}
-                      className="flex size-7 items-center justify-center rounded-full bg-red-500 text-white transition duration-150 ease-ios hover:opacity-90 active:scale-90"
+                      className="relative flex size-7 items-center justify-center rounded-full bg-red-500 text-white transition duration-150 ease-ios after:absolute after:-inset-1.5 hover:opacity-90 active:scale-[var(--motion-scale-press)] disabled:opacity-50"
                     >
                       <Minus weight="bold" className="size-3.5" aria-hidden="true" />
                     </button>
                   </div>
-                ) : (
-                  <button
-                    type="button"
-                    aria-label={`Start ${template.name}`}
-                    onClick={() => openLog("exercise", { template })}
-                    className="flex size-7 items-center justify-center rounded-full bg-fill transition duration-150 ease-ios hover:bg-fill/80 active:scale-90"
-                  >
-                    <Plus weight="bold" className="size-3.5" aria-hidden="true" />
-                  </button>
-                )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openLog("template", { template })}
+                  className="w-full text-left transition duration-150 ease-ios hover:opacity-80 active:scale-[var(--motion-scale-press)]"
+                >
+                  <span className="line-clamp-2 block text-sub font-semibold">
+                    {template.name}
+                  </span>
+                  <span className="mt-0.5 block text-foot tabular-nums text-secondary">
+                    {template.exercises.length}{" "}
+                    {template.exercises.length === 1 ? "exercise" : "exercises"}
+                  </span>
+                </button>
               </div>
+            ) : (
               <button
                 type="button"
-                onClick={() =>
-                  isEditing
-                    ? openLog("template", { template })
-                    : openLog("exercise", { template })
-                }
-                className="w-full text-left transition duration-150 ease-ios hover:opacity-80 active:scale-[0.98]"
+                onClick={() => openLog("exercise", { template })}
+                className={cn(cardBase, "hover:opacity-95 active:scale-[var(--motion-scale-press)]")}
               >
-                <span className="line-clamp-2 block text-sub font-semibold">
-                  {template.name}
+                <span className="flex w-full items-start justify-between gap-2">
+                  <IconTile
+                    domain="exercise"
+                    icon={CATEGORY_ICONS[template.category]}
+                    className="transition-transform duration-200 ease-ios group-hover:scale-105 motion-reduce:group-hover:scale-100"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="flex size-7 items-center justify-center rounded-full bg-fill transition duration-150 ease-ios"
+                  >
+                    <Plus weight="bold" className="size-3.5" />
+                  </span>
                 </span>
-                <span className="mt-0.5 block text-foot tabular-nums text-secondary">
-                  {template.exercises.length}{" "}
-                  {template.exercises.length === 1 ? "exercise" : "exercises"}
+                <span className="w-full">
+                  <span className="line-clamp-2 block text-sub font-semibold">
+                    {template.name}
+                  </span>
+                  <span className="mt-0.5 block text-foot tabular-nums text-secondary">
+                    {template.exercises.length}{" "}
+                    {template.exercises.length === 1 ? "exercise" : "exercises"}
+                  </span>
                 </span>
               </button>
-            </div>
+            )}
           </li>
         ))}
         <li className="w-40 shrink-0 snap-start lg:w-auto lg:min-w-0">
@@ -262,8 +289,13 @@ function RecordRow({
             ) : null}
           </div>
           <p className="text-foot text-secondary">
-            {formatReadableDate(record.achievedAt.slice(0, 10))} ·{" "}
-            {record.totalSets} {record.totalSets === 1 ? "set" : "sets"}
+            {formatReadableDate(
+              getLocalDateStrFromTimestamp(
+                new Date(record.achievedAt),
+                new Date().getTimezoneOffset()
+              )
+            )}{" "}
+            · {record.totalSets} {record.totalSets === 1 ? "set" : "sets"}
           </p>
         </div>
       </div>
@@ -369,7 +401,7 @@ function WorkoutDetail({
   ].filter(Boolean);
   return (
     <>
-      <p className="text-foot text-secondary">{facts.join(" · ")}</p>
+      <p className="break-words text-foot text-secondary">{facts.join(" · ")}</p>
       {log.sets.length > 0 ? (
         <dl className="mt-3 space-y-3">
           {groupSets(log.sets).map(([name, sets]) => {
@@ -385,7 +417,7 @@ function WorkoutDetail({
                       type="button"
                       aria-label={`Form guide for ${name}`}
                       onClick={() => onOpenGuide(name, log.category)}
-                      className="flex size-5 items-center justify-center rounded-full bg-fill text-secondary transition duration-150 ease-ios hover:text-exercise active:scale-90"
+                      className="relative flex size-5 items-center justify-center rounded-full bg-fill text-secondary transition duration-150 ease-ios after:absolute after:-inset-2 hover:text-exercise active:scale-[var(--motion-scale-press)]"
                     >
                       <PlayCircle
                         weight="fill"
@@ -409,7 +441,9 @@ function WorkoutDetail({
                     {set.isWarmup ? (
                       <span className="text-secondary">W ·</span>
                     ) : null}
-                    {set.reps} × {formatWeight(set.weightKg, unitSystem)}
+                    {set.weightKg > 0
+                      ? `${set.reps} × ${formatWeight(set.weightKg, unitSystem)}`
+                      : `${set.reps} reps`}
                     {set.rpe ? (
                       <span className="text-secondary"> RPE {set.rpe}</span>
                     ) : null}

@@ -1,4 +1,5 @@
 import { classifyActivity } from "./activities";
+import { clampExternalId } from "./ids";
 import type { ImportRecord, ParserOutput } from "./types";
 import { MINUTE_MS, roundOrNull } from "./values";
 
@@ -59,16 +60,18 @@ export function parseStravaCsv([header, ...rows]: string[][]): ParserOutput {
     const id = cell("id");
     const start = parseStravaDate(cell("date"));
     const elapsed = number("elapsed");
-    const seconds = number("moving") || elapsed;
-    if (!id || Number.isNaN(start) || !seconds) {
+    const moving = number("moving");
+    const seconds = moving && moving > 0 ? moving : elapsed;
+    if (!id || Number.isNaN(start) || seconds === null || !(seconds > 0)) {
       unreadable += 1;
       continue;
     }
+    const spanSeconds = elapsed && elapsed > 0 ? elapsed : seconds;
     const activity = classifyActivity(cell("type"));
     const distance = number("distance");
     records.push({
       domain: "exercise",
-      externalId: `activity:${id}`,
+      externalId: clampExternalId(`activity:${id}`),
       data: {
         ...activity,
         title: cell("name").slice(0, 120) || activity.title,
@@ -76,7 +79,7 @@ export function parseStravaCsv([header, ...rows]: string[][]): ParserOutput {
         distanceMeters: distance ? roundOrNull(distance * distanceFactor) : null,
         caloriesBurned: roundOrNull(number("calories")),
         startedAt: new Date(start).toISOString(),
-        endedAt: new Date(start + (elapsed ?? seconds) * 1000).toISOString(),
+        endedAt: new Date(start + spanSeconds * 1000).toISOString(),
         notes: cell("description").slice(0, 1000) || null,
       },
     });

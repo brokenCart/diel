@@ -145,11 +145,11 @@ export function ExerciseGuideSection({
 
         <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0 lg:flex-wrap lg:overflow-visible">
           <Chip
-            selected={filter === "featured"}
+            selected={!isSearching && filter === "featured"}
             onClick={() => setFilter("featured")}
             className={cn(
               "h-8 px-3 text-foot",
-              filter !== "featured" && "bg-surface"
+              (isSearching || filter !== "featured") && "bg-surface"
             )}
           >
             Featured
@@ -180,7 +180,7 @@ export function ExerciseGuideSection({
         </div>
       </div>
 
-      <ViewSwap swapKey={`${filter}:${trimmedQuery}`}>
+      <ViewSwap swapKey={`${filter}:${visibleGuides.length === 0 ? "empty" : "list"}`}>
         {visibleGuides.length === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-card bg-surface px-4 py-8 text-center">
             <BookOpen

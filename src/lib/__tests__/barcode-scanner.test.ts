@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeBarcodeFromRgba } from "@/lib/barcode-scanner";
+import { decodeBarcodeFromRgba } from "@/lib/barcode-zxing";
 
 const L_CODES = [
   "0001101",

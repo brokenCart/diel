@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { classifyActivity } from "./activities";
-import { hashText } from "./ids";
+import { clampExternalId, hashText } from "./ids";
 import { isNap, sessionToRecord, type SleepSegment, type SleepStage } from "./sleep-sessions";
 import type { ImportRecord, ParserOutput } from "./types";
 import { mealTypeAt, minutesBetween, parseInstant, roundOrNull } from "./values";
@@ -168,9 +168,14 @@ function toRecord(
 ): ImportRecord | null {
   const start = parseInstant(record.startTime);
   if (Number.isNaN(start)) return null;
-  const end = record.endTime ? parseInstant(record.endTime) : NaN;
+  const end =
+    record.endTime !== null && record.endTime !== undefined
+      ? parseInstant(record.endTime)
+      : NaN;
   const time = new Date(start).toISOString();
-  const externalId = `${KINDS[kind]}:${record.metadata?.id || hashText(JSON.stringify(record))}`;
+  const externalId = clampExternalId(
+    `${KINDS[kind]}:${record.metadata?.id || hashText(JSON.stringify(record))}`
+  );
 
   if (kind === "hydration") {
     const ml = readMeasure(record.volume, {
@@ -232,8 +237,10 @@ function toRecord(
 
   const segments: SleepSegment[] = (record.stages ?? []).flatMap((item) => {
     const stage = STAGES[item.stage];
-    return stage
-      ? [{ source: "", start: parseInstant(item.startTime), end: parseInstant(item.endTime), stage }]
+    const s = parseInstant(item.startTime);
+    const e = parseInstant(item.endTime);
+    return stage && Number.isFinite(s) && Number.isFinite(e) && e > s
+      ? [{ source: "", start: s, end: e, stage }]
       : [];
   });
   const asleep = segments.filter((s) => s.stage !== "awake");

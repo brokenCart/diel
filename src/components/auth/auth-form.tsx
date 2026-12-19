@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type CSSProperties, type ComponentProps, type FormEvent } from "react";
+import { useEffect, useState, type CSSProperties, type ComponentProps, type FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
 import type { EnabledOAuthProviders } from "@/lib/auth";
 import { reportInvalid } from "@/lib/form-validation";
+import { PAGES_CACHE } from "@/lib/offline/service-worker";
 import { cn } from "@/lib/utils";
 import { ErrorNote } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -32,7 +33,7 @@ function AuthField({
       <input
         id={id}
         className={cn(
-          "h-13 w-full rounded-2xl bg-surface px-4 text-headline outline-offset-0 placeholder:text-secondary focus-visible:outline-2 focus-visible:outline-sky-500",
+          "h-13 w-full rounded-2xl bg-surface px-4 text-headline outline-offset-0 placeholder:text-secondary focus-visible:outline-2 focus-visible:outline-water",
           className
         )}
         {...props}
@@ -57,6 +58,18 @@ export function AuthForm({
   const [lastError, setLastError] = useState<string | null>(null);
   if (error && error !== lastError) setLastError(error);
   const [pending, setPending] = useState<"email" | Provider | null>(null);
+
+  useEffect(() => {
+    const onPageShow = () => setPending(null);
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
+  async function clearCachedPages() {
+    if (typeof caches !== "undefined") {
+      await caches.delete(PAGES_CACHE).catch(() => undefined);
+    }
+  }
 
   const isRegister = mode === "register";
   const providers = (["google", "github"] as const).filter((p) => oauthProviders[p]);
@@ -84,6 +97,7 @@ export function AuthForm({
         setPending(null);
         return;
       }
+      await clearCachedPages();
       router.push("/");
       router.refresh();
     } catch {
@@ -96,7 +110,15 @@ export function AuthForm({
     setError(null);
     setPending(provider);
     try {
-      await authClient.signIn.social({ provider, callbackURL: "/" });
+      await clearCachedPages();
+      const { data, error: authError } = await authClient.signIn.social({
+        provider,
+        callbackURL: "/",
+      });
+      if (authError || !data?.url) {
+        setError(authError?.message || "Could not start sign in");
+        setPending(null);
+      }
     } catch {
       setError("Could not start sign in");
       setPending(null);
@@ -128,64 +150,71 @@ export function AuthForm({
           <form
             noValidate
             onSubmit={handleSubmit}
-            className="flow-item mt-8 space-y-4"
+            className="flow-item mt-8 flex flex-col"
             style={{ "--flow-index": 1 } as CSSProperties}
           >
-            {isRegister ? (
+            <div className="space-y-4">
+              {isRegister ? (
+                <AuthField
+                  id="name"
+                  label="Name"
+                  autoComplete="name"
+                  required
+                  pattern=".*\S.*"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              ) : null}
               <AuthField
-                id="name"
-                label="Name"
-                autoComplete="name"
+                id="email"
+                label="Email"
+                type="email"
+                autoComplete="email"
                 required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
               />
-            ) : null}
-            <AuthField
-              id="email"
-              label="Email"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            <div className="relative">
-              <AuthField
-                id="password"
-                label="Password"
-                type={showPassword ? "text" : "password"}
-                autoComplete={isRegister ? "new-password" : "current-password"}
-                required
-                minLength={8}
-                placeholder={isRegister ? "At least 8 characters" : undefined}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="pr-14"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute bottom-1 right-1 flex size-11 items-center justify-center rounded-xl text-secondary transition duration-150 ease-ios hover:text-label active:scale-90"
-              >
-                {showPassword ? (
-                  <EyeSlash weight="fill" className="size-5" aria-hidden="true" />
-                ) : (
-                  <Eye weight="fill" className="size-5" aria-hidden="true" />
-                )}
-              </button>
+              <div className="relative">
+                <AuthField
+                  id="password"
+                  label="Password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete={isRegister ? "new-password" : "current-password"}
+                  required
+                  minLength={isRegister ? 8 : undefined}
+                  placeholder={isRegister ? "At least 8 characters" : undefined}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="pr-14"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute bottom-1 right-1 flex size-11 items-center justify-center rounded-xl text-secondary transition duration-150 ease-ios hover:text-label active:scale-[var(--motion-scale-press)]"
+                >
+                  {showPassword ? (
+                    <EyeSlash weight="fill" className="size-5" aria-hidden="true" />
+                  ) : (
+                    <Eye weight="fill" className="size-5" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             </div>
 
             <Collapsible open={Boolean(error)}>
-              {lastError ? <ErrorNote>{lastError}</ErrorNote> : null}
+              {lastError ? (
+                <div className="pt-4">
+                  <ErrorNote>{lastError}</ErrorNote>
+                </div>
+              ) : null}
             </Collapsible>
 
             <Button
               type="submit"
               size="lg"
               disabled={pending !== null}
-              className="mt-2 w-full"
+              className="mt-6 w-full"
             >
               {pending === "email"
                 ? isRegister

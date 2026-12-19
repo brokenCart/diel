@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { waterLogs } from "@/db/schema";
 import {
+  isUniqueViolation,
   parseDateQuery,
   parseJsonBody,
   validationErrorResponse,
@@ -56,20 +57,27 @@ export async function POST(request: Request) {
     beverageType
   );
 
-  const [created] = await db
-    .insert(waterLogs)
-    .values({
-      ...(id ? { id } : {}),
-      userId: session.user.id,
-      amountMl,
-      beverageType,
-      hydrationFactor,
-      effectiveMl,
-      loggedAt: loggedAt ? new Date(loggedAt) : new Date(),
-      notes: notes ?? null,
-      source: "manual",
-    })
-    .returning();
+  try {
+    const [created] = await db
+      .insert(waterLogs)
+      .values({
+        ...(id ? { id } : {}),
+        userId: session.user.id,
+        amountMl,
+        beverageType,
+        hydrationFactor,
+        effectiveMl,
+        loggedAt: loggedAt ? new Date(loggedAt) : new Date(),
+        notes: notes ?? null,
+        source: "manual",
+      })
+      .returning();
 
-  return NextResponse.json({ log: created }, { status: 201 });
+    return NextResponse.json({ log: created }, { status: 201 });
+  } catch (err) {
+    if (isUniqueViolation(err)) {
+      return NextResponse.json({ error: "Entry ID already exists" }, { status: 409 });
+    }
+    throw err;
+  }
 }

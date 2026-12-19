@@ -67,8 +67,18 @@ export async function PATCH(
       notes: parsed.data.notes !== undefined ? parsed.data.notes : existing.notes,
       updatedAt: new Date(),
     })
-    .where(and(eq(waterLogs.id, id), eq(waterLogs.userId, session.user.id)))
+    .where(
+      and(
+        eq(waterLogs.id, id),
+        eq(waterLogs.userId, session.user.id),
+        isNull(waterLogs.deletedAt)
+      )
+    )
     .returning();
+
+  if (!updated) {
+    return NextResponse.json({ error: "Water log not found" }, { status: 404 });
+  }
 
   return NextResponse.json({ log: updated });
 }

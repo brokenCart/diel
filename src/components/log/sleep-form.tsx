@@ -69,7 +69,9 @@ export function SleepForm({
       : defaultTimes("night", dateStr)
   );
   const [openPicker, setOpenPicker] = useState<`${string}-${DateTimePart}` | null>(null);
-  const [quality, setQuality] = useState<number | null>(initialLog ? initialLog.qualityRating : 4);
+  const [quality, setQuality] = useState<number | null>(
+    initialLog ? initialLog.qualityRating : null
+  );
   const [tags, setTags] = useState<string[]>(initialLog?.tags ?? []);
   const [showDetails, setShowDetails] = useState(() =>
     Boolean(
@@ -97,16 +99,46 @@ export function SleepForm({
       throw new Error("Enter a bedtime and a wake time");
     }
     if (wakeTime <= bedtime) throw new Error("Wake time must be after bedtime");
+    if (duration > 1440) throw new Error("Sleep duration must be 24 hours or less");
 
-    const detailValues = Object.fromEntries(
-      DETAIL_FIELDS.map(({ key }) => [key, details[key] ? Number(details[key]) : null])
-    );
+    const parsedDetails: Record<DetailKey, number | null> = {
+      deepMinutes: null,
+      lightMinutes: null,
+      remMinutes: null,
+      awakeMinutes: null,
+      latencyMinutes: null,
+      wakeUpsCount: null,
+    };
+    for (const field of DETAIL_FIELDS) {
+      const raw = details[field.key]?.trim() ?? "";
+      if (!raw) continue;
+      const num = Number(raw);
+      if (!Number.isInteger(num) || num < 0 || num > field.max) {
+        setShowDetails(true);
+        throw new Error(`${field.label} must be a whole number from 0 to ${field.max}`);
+      }
+      parsedDetails[field.key] = num;
+    }
+    const stageTotal =
+      (parsedDetails.deepMinutes ?? 0) +
+      (parsedDetails.lightMinutes ?? 0) +
+      (parsedDetails.remMinutes ?? 0) +
+      (parsedDetails.awakeMinutes ?? 0);
+    if (stageTotal > duration) {
+      setShowDetails(true);
+      throw new Error("Sleep stages cannot exceed total duration");
+    }
+    if (parsedDetails.latencyMinutes !== null && parsedDetails.latencyMinutes > duration) {
+      setShowDetails(true);
+      throw new Error("Fall-asleep time cannot exceed sleep duration");
+    }
+
     const payload = {
       bedtime: bedtime.toISOString(),
       wakeTime: wakeTime.toISOString(),
       isNap: kind === "nap",
       qualityRating: quality,
-      ...detailValues,
+      ...parsedDetails,
       tags,
       notes: notes.trim() || null,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
@@ -171,34 +203,46 @@ export function SleepForm({
         <legend className="sr-only">Quality</legend>
         <div className="flex items-center justify-between gap-3">
           <span className="text-headline">Quality</span>
-          <span className="text-sub text-secondary">{quality === null ? "Not rated" : QUALITY_LABELS[quality - 1]}</span>
+          <div className="flex items-center gap-2">
+            <span className="text-sub text-secondary">
+              {quality === null ? "Not rated" : QUALITY_LABELS[quality - 1]}
+            </span>
+            {quality !== null ? (
+              <button
+                type="button"
+                onClick={() => setQuality(null)}
+                className="rounded-full bg-fill px-2.5 py-0.5 text-cap font-semibold text-secondary transition duration-150 ease-ios hover:text-label active:scale-[var(--motion-scale-press)]"
+              >
+                Clear
+              </button>
+            ) : null}
+          </div>
         </div>
         <div className="mt-1 flex justify-between">
-          {QUALITY_LABELS.map((label, index) => (
-            <label
-              key={label}
-              className="rounded-full p-2 transition-transform duration-150 ease-ios active:scale-90 has-focus-visible:outline-2 has-focus-visible:outline-sky-500"
-            >
-              <input
-                type="radio"
-                name="sleep-quality"
-                className="sr-only"
-                value={index + 1}
-                checked={quality === index + 1}
-                onChange={() => setQuality(index + 1)}
+          {QUALITY_LABELS.map((label, index) => {
+            const rating = index + 1;
+            const selected = quality === rating;
+            return (
+              <button
+                key={label}
+                type="button"
                 aria-label={label}
-              />
-              <Star
-                weight="fill"
-                aria-hidden="true"
-                className={cn(
-                  "size-8 transition duration-200 ease-ios",
-                  index < (quality ?? 0) ? "text-sleep" : "text-fill",
-                  index + 1 === quality ? "scale-110" : "scale-100"
-                )}
-              />
-            </label>
-          ))}
+                aria-pressed={selected}
+                onClick={() => setQuality(selected ? null : rating)}
+                className="rounded-full p-2 transition-transform duration-150 ease-ios focus-visible:outline-2 focus-visible:outline-water active:scale-[var(--motion-scale-press)]"
+              >
+                <Star
+                  weight="fill"
+                  aria-hidden="true"
+                  className={cn(
+                    "size-8 transition duration-200 ease-ios",
+                    index < (quality ?? 0) ? "text-sleep" : "text-fill",
+                    selected ? "scale-110" : "scale-100"
+                  )}
+                />
+              </button>
+            );
+          })}
         </div>
       </fieldset>
       <div>

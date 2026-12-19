@@ -115,4 +115,39 @@ describe("workout helpers", () => {
       totalSets: 2,
     });
   });
+
+  it("aligns max-weight PR summaries and deterministic display names with PR detection", () => {
+    const records = summarizePersonalRecords([
+      {
+        exerciseName: "Bench Press",
+        reps: 8,
+        weightKg: 85,
+        isWarmup: false,
+        achievedAt: "2026-12-12T10:00:00.000Z",
+      },
+      {
+        exerciseName: "bench press",
+        reps: 1,
+        weightKg: 100,
+        isWarmup: false,
+        achievedAt: "2026-12-18T10:00:00.000Z",
+      },
+      {
+        exerciseName: "Bench Press",
+        reps: 1,
+        weightKg: 90,
+        isWarmup: false,
+        achievedAt: "2026-12-19T10:00:00.000Z",
+      },
+    ]);
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({
+      exerciseName: "Bench Press",
+      bestWeightKg: 100,
+      bestReps: 8,
+      achievedAt: "2026-12-18T10:00:00.000Z",
+      totalSets: 3,
+    });
+    expect(records[0].estimated1RmKg).toBe(computeEstimated1Rm(85, 8));
+  });
 });

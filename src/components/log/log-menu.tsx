@@ -63,7 +63,7 @@ export function LogMenu({
       domain: "exercise" as const,
       icon: CATEGORY_ICONS[tpl.category],
       title: tpl.name,
-      value: `${tpl.exercises.length} ${tpl.exercises.length === 1 ? "ex" : "exs"}`,
+      value: `${tpl.exercises.length} ${tpl.exercises.length === 1 ? "exercise" : "exercises"}`,
       onSelect: async () => {
         onPick("exercise", { template: tpl });
       },

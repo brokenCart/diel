@@ -54,6 +54,7 @@ export function TrendChart({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [chartWidth, setChartWidth] = useState(360);
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -98,13 +99,35 @@ export function TrendChart({
       ? padTop + plotHeight - Math.min(1, goal / maxVal) * plotHeight
       : null;
 
+  const displayIndex = hoveredIndex ?? selectedIndex;
   const active =
-    selectedIndex !== null && values[selectedIndex] ? values[selectedIndex] : null;
+    displayIndex !== null && values[displayIndex] ? values[displayIndex] : null;
 
   function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (count === 0) return;
+    if (e.key === "Escape") {
+      if (selectedIndex !== null || hoveredIndex !== null) {
+        e.preventDefault();
+        setHoveredIndex(null);
+        onSelect(null);
+      }
+      return;
+    }
+    if (e.key === "Home") {
+      e.preventDefault();
+      setHoveredIndex(null);
+      onSelect(0);
+      return;
+    }
+    if (e.key === "End") {
+      e.preventDefault();
+      setHoveredIndex(null);
+      onSelect(count - 1);
+      return;
+    }
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
+    setHoveredIndex(null);
     if (selectedIndex === null) {
       onSelect(e.key === "ArrowLeft" ? count - 1 : 0);
       return;
@@ -121,15 +144,18 @@ export function TrendChart({
   return (
     <div className="space-y-2">
       <div className="flex min-h-5 items-center justify-between text-foot text-secondary">
-        <span>
+        <span aria-live="polite" aria-atomic="true">
           {active
             ? `${formatReadableDate(active.date)}: ${format(active.value)}`
             : "Tap a bar to inspect"}
         </span>
-        {active ? (
+        {selectedIndex !== null ? (
           <button
             type="button"
-            onClick={() => onSelect(null)}
+            onClick={() => {
+              setHoveredIndex(null);
+              onSelect(null);
+            }}
             className="font-semibold text-secondary hover:text-label"
           >
             Clear
@@ -147,8 +173,10 @@ export function TrendChart({
             : `${ariaLabel}. Use left or right arrow keys to inspect days`
         }
         onKeyDown={handleKeyDown}
-        onMouseLeave={() => onSelect(null)}
-        className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+        onPointerLeave={(e) => {
+          if (e.pointerType === "mouse") setHoveredIndex(null);
+        }}
+        className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-water"
       >
         <svg
           viewBox={`0 0 ${width} ${height}`}
@@ -176,7 +204,8 @@ export function TrendChart({
               const rawBarHeight = ratio * plotHeight;
               const barHeight = day.value === 0 ? 3 : Math.max(4, rawBarHeight);
               const y = padTop + plotHeight - barHeight;
-              const isSelected = selectedIndex === index;
+              const isSelected = displayIndex === index;
+              const isPinned = selectedIndex === index;
 
               return (
                 <g key={day.date}>
@@ -197,7 +226,7 @@ export function TrendChart({
                         ? "fill-zinc-400/25 dark:fill-zinc-600/35"
                         : isSelected
                           ? fillSolid[domain]
-                          : selectedIndex === null
+                          : displayIndex === null
                             ? fillSolid[domain]
                             : fillFaint[domain]
                     )}
@@ -209,8 +238,10 @@ export function TrendChart({
                     height={height}
                     fill="transparent"
                     className="cursor-pointer"
-                    onMouseEnter={() => onSelect(index)}
-                    onClick={() => onSelect(isSelected ? null : index)}
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === "mouse") setHoveredIndex(index);
+                    }}
+                    onClick={() => onSelect(isPinned ? null : index)}
                   />
                 </g>
               );

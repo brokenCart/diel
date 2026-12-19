@@ -101,20 +101,62 @@ function buildTrustedOrigins(request?: Request): string[] {
   return origins;
 }
 
-export const auth = betterAuth({
-  appName: "Diel",
-  baseURL: authBaseUrl,
-  trustedOrigins: buildTrustedOrigins,
-  secret:
-    process.env.BETTER_AUTH_SECRET ||
-    "diel-dev-placeholder-secret-change-before-production-32ch",
-  database: drizzleAdapter(db, {
-    provider: "pg",
-    schema: authSchema,
-  }),
-  emailAndPassword: {
-    enabled: true,
-    minPasswordLength: 8,
+const DEV_PLACEHOLDER_SECRET =
+  "diel-dev-placeholder-secret-change-before-production-32ch";
+const EXAMPLE_PLACEHOLDER_SECRET = "replace-with-a-secure-random-32-char-secret";
+
+function resolveAuthSecret(): string {
+  const configured = process.env.BETTER_AUTH_SECRET?.trim();
+  if (process.env.NODE_ENV === "production") {
+    if (
+      !configured ||
+      configured.length < 32 ||
+      configured === DEV_PLACEHOLDER_SECRET ||
+      configured === EXAMPLE_PLACEHOLDER_SECRET
+    ) {
+      throw new Error(
+        "BETTER_AUTH_SECRET must be set to a random string of at least 32 characters in production."
+      );
+    }
+    return configured;
+  }
+  return configured || DEV_PLACEHOLDER_SECRET;
+}
+
+function createAuth() {
+  return betterAuth({
+    appName: "Diel",
+    baseURL: authBaseUrl,
+    trustedOrigins: buildTrustedOrigins,
+    secret: resolveAuthSecret(),
+    database: drizzleAdapter(db, {
+      provider: "pg",
+      schema: authSchema,
+    }),
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 8,
+    },
+    socialProviders: buildSocialProviders(),
+  });
+}
+
+type AuthInstance = ReturnType<typeof createAuth>;
+
+let cachedAuth: AuthInstance | null = null;
+
+function getAuth(): AuthInstance {
+  if (!cachedAuth) cachedAuth = createAuth();
+  return cachedAuth;
+}
+
+export const auth = new Proxy({} as AuthInstance, {
+  get(_target, prop) {
+    const instance = getAuth();
+    const value = Reflect.get(instance, prop, instance);
+    return typeof value === "function" ? value.bind(instance) : value;
   },
-  socialProviders: buildSocialProviders(),
+  has(_target, prop) {
+    return prop in getAuth();
+  },
 });

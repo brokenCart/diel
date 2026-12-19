@@ -1,5 +1,5 @@
 import type { AnalyticsResponseDto } from "@/lib/types";
-import type { AnalyticsDayInput } from "./analytics";
+import type { AnalyticsDayInput, CorrelationMetricKind } from "./analytics";
 import { displayVolumeValue, displayWeightValue, volumeUnit, weightUnit } from "./units";
 
 export interface CoachPeriodSummary {
@@ -51,6 +51,7 @@ export interface CoachSnapshot {
   correlations: {
     id: string;
     title: string;
+    yMetric: CorrelationMetricKind;
     r: number | null;
     strength: string;
     direction: string;
@@ -238,6 +239,7 @@ export function buildCoachSnapshot(
     correlations: analytics.correlations.map((c) => ({
       id: c.id,
       title: c.title,
+      yMetric: c.yMetric,
       r: c.stats.r,
       strength: c.stats.strength,
       direction: c.stats.direction,
@@ -261,8 +263,21 @@ export function buildMealEstimationSystemPrompt(): string {
 
 /** Converts stored metric values to the user's units, so the model never does unit math. */
 function toDisplaySnapshot(snapshot: CoachSnapshot) {
-  const { unitSystem, goals, current7d, previous7d, ...rest } = snapshot;
+  const { unitSystem, goals, current7d, previous7d, correlations, ...rest } = snapshot;
   const { waterGoalMl, ...otherGoals } = goals;
+  const convertY = (value: number | null, yMetric: CorrelationMetricKind) => {
+    if (value === null) return null;
+    if (yMetric === "volume_ml") return displayVolumeValue(value, unitSystem);
+    if (yMetric === "volume_kg") return displayWeightValue(value, unitSystem);
+    return value;
+  };
+  const metricUnit = (yMetric: CorrelationMetricKind) => {
+    if (yMetric === "volume_ml") return volumeUnit(unitSystem);
+    if (yMetric === "volume_kg") return weightUnit(unitSystem);
+    if (yMetric === "sleep_hours") return "hours";
+    if (yMetric === "sleep_quality") return "stars";
+    return "minutes";
+  };
   const period = ({ averages, totalVolumeKg, ...summary }: CoachPeriodSummary) => {
     const { waterMl, ...otherAverages } = averages;
     return {
@@ -286,6 +301,14 @@ function toDisplaySnapshot(snapshot: CoachSnapshot) {
     goals: { water: displayVolumeValue(waterGoalMl, unitSystem), ...otherGoals },
     current7d: period(current7d),
     previous7d: period(previous7d),
+    correlations: correlations.map(({ yMetric, buckets, ...c }) => ({
+      ...c,
+      unit: metricUnit(yMetric),
+      buckets: buckets.map((b) => ({
+        ...b,
+        averageY: convertY(b.averageY, yMetric),
+      })),
+    })),
   };
 }
 

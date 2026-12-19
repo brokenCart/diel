@@ -113,6 +113,13 @@ function localToday(): string {
   );
 }
 
+/** Uses the target date's local DST offset so day bounds match `logTimestamp()`. */
+function offsetForDate(dateStr: string): number {
+  if (typeof window === "undefined") return 0;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  return new Date(y, m - 1, d, 12, 0, 0).getTimezoneOffset();
+}
+
 /** One stable empty list, so context consumers do not re-render. */
 const NONE: never[] = [];
 
@@ -124,7 +131,7 @@ const LOAD_ERRORS: Record<SyncFailure, string> = {
 
 /** Loads a day from the server, for browsers that block IndexedDB. */
 async function fetchDay(dateStr: string): Promise<DayData> {
-  const tzOffset = new Date().getTimezoneOffset();
+  const tzOffset = offsetForDate(dateStr);
   const [dayRes, favoritesRes, templatesRes] = await Promise.all([
     fetch(
       `/api/dashboard?date=${encodeURIComponent(dateStr)}&tzOffset=${tzOffset}`,
@@ -156,16 +163,67 @@ export function DayProvider({
 }) {
   const [currentUser, setCurrentUser] = useState(user);
   if (user.id !== currentUser.id) setCurrentUser(user);
-  const [dateStr, setDateStr] = useState(localToday);
+  const [todayStr, setTodayStr] = useState(localToday);
+  const [dateStr, setDateStr] = useState(todayStr);
+  const dateStrRef = useRef(dateStr);
+  const todayStrRef = useRef(todayStr);
+  useEffect(() => {
+    dateStrRef.current = dateStr;
+  }, [dateStr]);
+  useEffect(() => {
+    todayStrRef.current = todayStr;
+  }, [todayStr]);
   const [db] = useState(() => new DielDatabase(user.id));
   // IndexedDB can be blocked, for example in private windows. Then every read
-  // and write goes straight to the server.
-  const [remote, setRemote] = useState(false);
+  // and write goes straight to the server. Wait until open() settles before syncing
+  // so blocked IndexedDB never flashes an offline error on startup.
+  const [storageMode, setStorageMode] = useState<"checking" | "local" | "remote">(
+    "checking"
+  );
+  const remote = storageMode === "remote";
   const [day, setDay] = useState<DayData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   // Only the newest request may write state, so quick taps cannot show an old day.
   const requestRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      db.close();
+    };
+  }, [db]);
+
+  useEffect(() => {
+    function syncToday() {
+      const next = localToday();
+      const prev = todayStrRef.current;
+      if (next === prev) return;
+      todayStrRef.current = next;
+      setTodayStr(next);
+      if (dateStrRef.current === prev) {
+        dateStrRef.current = next;
+        setDateStr(next);
+      }
+    }
+    const now = new Date();
+    const midnight = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + 1,
+      0,
+      0,
+      1
+    );
+    const timer = window.setTimeout(syncToday, Math.max(1000, midnight.getTime() - now.getTime()));
+    const onVisible = () => {
+      if (document.visibilityState === "visible") syncToday();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [todayStr]);
 
   const notify = useCallback((text: string, undo?: () => Promise<void>) => {
     setNotice((prev) => ({
@@ -184,7 +242,7 @@ export function DayProvider({
     (reason: string) => notifyError(`Entry not saved. ${reason}`),
     [notifyError]
   );
-  const sync = useSync(db, handleRejected, !remote);
+  const sync = useSync(db, handleRejected, storageMode === "local");
 
   const showDay = useCallback((next: DayData) => {
     setDay(next);
@@ -192,29 +250,50 @@ export function DayProvider({
   }, []);
 
   useEffect(() => {
-    if (remote) return;
-    // `liveQuery` ignores a database that cannot open, so check that here.
-    db.open().catch(() => setRemote(true));
+    let active = true;
+    db.open()
+      .then(() => {
+        if (active) setStorageMode("local");
+      })
+      .catch(() => {
+        if (active) {
+          setError(null);
+          setStorageMode("remote");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [db]);
+
+  useEffect(() => {
+    if (storageMode !== "local") return;
     // Runs again whenever the day's entries change, in this tab or another one.
     const subscription = liveQuery(() =>
-      readDay(db, dateStr, new Date().getTimezoneOffset())
+      readDay(db, dateStr, offsetForDate(dateStr), todayStr)
     ).subscribe({
       next: (next) => {
         if (next) showDay(next);
       },
-      error: () => setRemote(true),
+      error: () => {
+        setError(null);
+        setStorageMode("remote");
+      },
     });
     return () => subscription.unsubscribe();
-  }, [db, dateStr, remote, showDay]);
+  }, [db, dateStr, todayStr, storageMode, showDay]);
 
   const load = useCallback(
     async (target: string) => {
       const request = ++requestRef.current;
+      setError(null);
       try {
         const next = await fetchDay(target);
-        if (request === requestRef.current) showDay(next);
+        if (request === requestRef.current && target === dateStrRef.current) {
+          showDay(next);
+        }
       } catch (err) {
-        if (request !== requestRef.current) return;
+        if (request !== requestRef.current || target !== dateStrRef.current) return;
         setError(messageOf(err, "Could not load this day"));
       }
     },
@@ -229,26 +308,29 @@ export function DayProvider({
 
   // With nothing saved on this device yet, a failed first sync leaves no day to show.
   const { status } = sync;
-  if (
-    !remote &&
-    !day &&
-    status !== "syncing" &&
-    status !== "synced" &&
-    error !== LOAD_ERRORS[status]
-  ) {
-    setError(LOAD_ERRORS[status]);
+  if (storageMode === "local" && !day) {
+    if (status === "syncing" && error !== null) {
+      setError(null);
+    } else if (
+      status !== "syncing" &&
+      status !== "synced" &&
+      error !== LOAD_ERRORS[status]
+    ) {
+      setError(LOAD_ERRORS[status]);
+    }
   }
 
   const { sync: syncNow } = sync;
   const refresh = useCallback(async () => {
-    if (remote) await load(dateStr);
+    if (remote) await load(dateStrRef.current);
     else await syncNow();
-  }, [remote, dateStr, load, syncNow]);
+  }, [remote, load, syncNow]);
 
   const logTimestamp = useCallback(() => {
     const now = new Date();
-    if (dateStr === localToday()) return now.toISOString();
-    const [y, m, d] = dateStr.split("-").map(Number);
+    const target = dateStrRef.current;
+    if (target === localToday()) return now.toISOString();
+    const [y, m, d] = target.split("-").map(Number);
     return new Date(
       y,
       m - 1,
@@ -257,19 +339,19 @@ export function DayProvider({
       now.getMinutes(),
       now.getSeconds()
     ).toISOString();
-  }, [dateStr]);
+  }, []);
 
   const deleteLog = useCallback(
     async (domain: Domain, id: string) => {
       if (remote) {
         await sendJson(`/api/${domain}/${id}`, "DELETE", "Could not delete entry");
-        await load(dateStr);
+        await load(dateStrRef.current);
         return;
       }
       await removeEntry(db, domain, id);
       void syncNow();
     },
-    [remote, db, dateStr, load, syncNow]
+    [remote, db, load, syncNow]
   );
 
   const createLog = useCallback(
@@ -286,7 +368,7 @@ export function DayProvider({
           "Could not save entry",
           body
         );
-        await load(dateStr);
+        await load(dateStrRef.current);
       } else {
         res = await saveEntry(db, domain, body);
         void syncNow();
@@ -294,7 +376,7 @@ export function DayProvider({
       const text = typeof noticeArg === "function" ? noticeArg(res) : noticeArg;
       notify(text, () => deleteLog(domain, res.log.id));
     },
-    [remote, db, dateStr, load, syncNow, deleteLog, notify]
+    [remote, db, load, syncNow, deleteLog, notify]
   );
 
   const updateUserName = useCallback((name: string) => {
@@ -316,7 +398,7 @@ export function DayProvider({
           "Could not save changes",
           body
         );
-        await load(dateStr);
+        await load(dateStrRef.current);
       } else {
         res = await saveEntry(db, domain, {
           ...(body as Record<string, unknown>),
@@ -327,59 +409,59 @@ export function DayProvider({
       const text = typeof noticeArg === "function" ? noticeArg(res) : noticeArg;
       notify(text);
     },
-    [remote, db, dateStr, load, syncNow, notify]
+    [remote, db, load, syncNow, notify]
   );
 
   const savePreferences = useCallback(
     async (patch: Partial<Omit<UserPreferencesDto, "userId">>) => {
       if (remote) {
         await sendJson("/api/preferences", "PATCH", "Could not save settings", patch);
-        await load(dateStr);
+        await load(dateStrRef.current);
         return;
       }
       await saveOfflinePreferences(db, patch);
       void syncNow();
     },
-    [remote, db, dateStr, load, syncNow]
+    [remote, db, load, syncNow]
   );
 
   const savePreset = useCallback(
     async (body: unknown) => {
       if (remote) {
         await sendJson("/api/water/presets", "POST", "Could not save preset", body);
-        await load(dateStr);
+        await load(dateStrRef.current);
         return;
       }
       await saveOfflinePreset(db, body);
       void syncNow();
     },
-    [remote, db, dateStr, load, syncNow]
+    [remote, db, load, syncNow]
   );
 
   const deletePreset = useCallback(
     async (id: string) => {
       if (remote) {
         await sendJson(`/api/water/presets?id=${id}`, "DELETE", "Could not delete preset");
-        await load(dateStr);
+        await load(dateStrRef.current);
         return;
       }
       await removePreset(db, id);
       void syncNow();
     },
-    [remote, db, dateStr, load, syncNow]
+    [remote, db, load, syncNow]
   );
 
   const deleteFavorite = useCallback(
     async (id: string) => {
       if (remote) {
         await sendJson(`/api/food/favorites?id=${id}`, "DELETE", "Could not remove favorite");
-        await load(dateStr);
+        await load(dateStrRef.current);
         return;
       }
       await removeFavorite(db, id);
       void syncNow();
     },
-    [remote, db, dateStr, load, syncNow]
+    [remote, db, load, syncNow]
   );
 
   const saveTemplate = useCallback(
@@ -391,13 +473,13 @@ export function DayProvider({
           id ? "Could not update template" : "Could not create template",
           body
         );
-        await load(dateStr);
+        await load(dateStrRef.current);
         return;
       }
       await saveOfflineTemplate(db, body, id);
       void syncNow();
     },
-    [remote, db, dateStr, load, syncNow]
+    [remote, db, load, syncNow]
   );
 
   const deleteTemplate = useCallback(
@@ -408,13 +490,13 @@ export function DayProvider({
           "DELETE",
           "Could not delete template"
         );
-        await load(dateStr);
+        await load(dateStrRef.current);
         return;
       }
       await removeTemplate(db, id);
       void syncNow();
     },
-    [remote, db, dateStr, load, syncNow]
+    [remote, db, load, syncNow]
   );
 
   const dismissNotice = useCallback(() => setNotice(null), []);
@@ -429,7 +511,7 @@ export function DayProvider({
       updateUserName,
       offlineDb: remote ? null : db,
       dateStr,
-      todayStr: localToday(),
+      todayStr,
       setDate: setDateStr,
       data,
       favorites,
@@ -460,6 +542,7 @@ export function DayProvider({
       remote,
       db,
       dateStr,
+      todayStr,
       data,
       favorites,
       templates,

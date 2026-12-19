@@ -27,12 +27,16 @@ async function findDirectory(file: Blob): Promise<{ offset: number; size: number
   const tail = await viewOf(file, tailStart, file.size - tailStart);
   for (let i = tail.byteLength - 22; i >= 0; i--) {
     if (tail.getUint32(i, true) !== END_SIGNATURE) continue;
+    const commentLength = tail.getUint16(i + 20, true);
+    if (i + 22 + commentLength !== tail.byteLength) continue;
     const size = tail.getUint32(i + 12, true);
     const offset = tail.getUint32(i + 16, true);
     if (size !== MAX_U32 && offset !== MAX_U32) return { offset, size };
 
     if (i < 20 || tail.getUint32(i - 20, true) !== ZIP64_LOCATOR_SIGNATURE) throw damaged();
-    const end = await viewOf(file, Number(tail.getBigUint64(i - 12, true)), 56);
+    const locatorOffset = Number(tail.getBigUint64(i - 12, true));
+    if (locatorOffset < 0 || locatorOffset + 56 > file.size) throw damaged();
+    const end = await viewOf(file, locatorOffset, 56);
     if (end.byteLength < 56 || end.getUint32(0, true) !== ZIP64_END_SIGNATURE) throw damaged();
     return {
       size: Number(end.getBigUint64(40, true)),
@@ -52,6 +56,7 @@ function readZip64(
   for (let i = start; i + 4 <= start + length; ) {
     const id = directory.getUint16(i, true);
     const end = i + 4 + directory.getUint16(i + 2, true);
+    if (end > start + length) throw damaged();
     if (id === 1) {
       let at = i + 4;
       for (const key of ["size", "packed", "offset"] as const) {
@@ -71,10 +76,12 @@ async function openEntry(
   entry: { method: number; packed: number; offset: number; encrypted: boolean }
 ): Promise<ReadableStream<Uint8Array<ArrayBuffer>>> {
   if (entry.encrypted) throw new ImportFileError("This zip file has a password. Unzip it first.");
+  if (entry.offset < 0 || entry.offset + 30 > file.size) throw damaged();
   const header = await viewOf(file, entry.offset, 30);
   if (header.byteLength < 30 || header.getUint32(0, true) !== LOCAL_SIGNATURE) throw damaged();
   const start =
     entry.offset + 30 + header.getUint16(26, true) + header.getUint16(28, true);
+  if (entry.packed < 0 || start + entry.packed > file.size) throw damaged();
   const packed = file.slice(start, start + entry.packed).stream();
   if (entry.method === 0) return packed;
   if (entry.method === 8) return packed.pipeThrough(new DecompressionStream("deflate-raw"));
@@ -84,7 +91,9 @@ async function openEntry(
 /** Lists the files in a zip without reading them. */
 export async function readZipEntries(file: Blob): Promise<ZipEntry[]> {
   const { offset, size } = await findDirectory(file);
-  if (size > MAX_DIRECTORY_BYTES || offset + size > file.size) throw damaged();
+  if (offset < 0 || size < 0 || size > MAX_DIRECTORY_BYTES || offset + size > file.size) {
+    throw damaged();
+  }
   const directory = await viewOf(file, offset, size);
   const decoder = new TextDecoder();
   const entries: ZipEntry[] = [];

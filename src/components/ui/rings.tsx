@@ -83,7 +83,7 @@ export function Rings({
                   } as React.CSSProperties
                 }
                 className={cn(
-                  "transition-[stroke-dashoffset,opacity] duration-700 ease-ios",
+                  "transition-[stroke-dashoffset,opacity] duration-[var(--duration-ring)] ease-ios",
                   filled > 0 ? "opacity-100" : "opacity-0",
                   animate && filled > 0 ? "animate-ring" : ""
                 )}

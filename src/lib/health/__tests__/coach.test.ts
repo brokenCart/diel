@@ -105,6 +105,29 @@ describe("AI coach pure helpers", () => {
     expect(imperial).toContain('"averagesPerLoggedDay":{"water":64.2');
     expect(imperial).not.toContain("waterMl");
 
+    // Correlation bucket averages convert to imperial units too.
+    const imperialWithCorr = buildHealthCoachPrompts({
+      ...snapshot,
+      unitSystem: "imperial",
+      correlations: [
+        {
+          id: "hydration_vs_exercise",
+          title: "Hydration vs exercise",
+          yMetric: "volume_ml",
+          r: 0.7,
+          strength: "strong",
+          direction: "positive",
+          sampleSize: 5,
+          buckets: [
+            { label: "Workout days", averageY: 2957.35, count: 3 },
+            { label: "Rest days", averageY: 2000, count: 2 },
+          ],
+        },
+      ],
+    }).user;
+    expect(imperialWithCorr).toContain('"averageY":100');
+    expect(imperialWithCorr).toContain('"unit":"fl oz"');
+
     const mealPrompt = buildMealEstimationSystemPrompt();
     expect(mealPrompt).toContain("Never use em dashes");
   });

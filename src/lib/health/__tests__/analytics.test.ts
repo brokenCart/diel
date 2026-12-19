@@ -195,6 +195,38 @@ describe("analytics helpers", () => {
     expect(volumeInsights[0].yMetric).toBe("volume_kg");
     expect(volumeInsights[1].yMetric).toBe("volume_kg");
     expect(volumeInsights[0].buckets[0].averageY).toBe(2100);
+
+    // Cardio-only 0 kg days are excluded when correlating sleep against lifted volume.
+    const mixedDays: AnalyticsDayInput[] = [
+      ...withVolume,
+      {
+        date: "2026-12-18",
+        waterMl: 2800,
+        waterGoalMl: 2860,
+        calories: 2150,
+        proteinG: 155,
+        carbsG: 205,
+        fatG: 68,
+        fiberG: 26,
+        exerciseMinutes: 40,
+        caloriesBurned: 350,
+        workoutCount: 1,
+        workoutVolumeKg: 0,
+        prCount: 0,
+        sleepMinutes: 495,
+        napMinutes: 0,
+        sleepQuality: 5,
+      },
+    ];
+    const mixedInsights = buildCrossDomainCorrelations(mixedDays, {
+      sleepGoalMinutes: 480,
+      waterGoalMl: 2500,
+      exerciseGoalMinutes: 30,
+    });
+    expect(mixedInsights[0].yMetric).toBe("volume_kg");
+    expect(mixedInsights[0].points).toHaveLength(3);
+    expect(mixedInsights[1].yMetric).toBe("volume_kg");
+    expect(mixedInsights[1].points).toHaveLength(3);
   });
 
   it("builds full analytics summaries including dynamic water goals and macros", () => {

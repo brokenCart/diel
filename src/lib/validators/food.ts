@@ -30,7 +30,7 @@ export const createFoodLogSchema = z.object({
 
 export const updateFoodLogSchema = createFoodLogSchema
   .partial()
-  .omit({ id: true, saveAsFavorite: true });
+  .omit({ id: true, saveAsFavorite: true, source: true });
 
 export const nutritionSearchQuerySchema = z
   .object({

@@ -1,7 +1,9 @@
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { CSV_TEMPLATE } from "../diel-csv";
+import { clampExternalId, MAX_EXTERNAL_ID_LENGTH, numberRepeats } from "../ids";
 import { parseImportFile } from "../parse-file";
+import { hourIn } from "../values";
 import type { ImportRecord } from "../types";
 import { APPLE_HEALTH_XML, makeZip } from "./fixtures";
 
@@ -265,5 +267,98 @@ describe("unsupported files", () => {
     ["a broken zip", "PK\u0003\u0004 nothing here", "damaged"],
   ])("explains %s", async (_, content, message) => {
     await expect(parse(content)).rejects.toThrow(message);
+  });
+});
+
+describe("import edge cases", () => {
+  it("reads Windows backslash paths in zip archives", async () => {
+    const csv = [
+      "Activity ID,Activity Date,Activity Name,Activity Type,Elapsed Time,Moving Time,Distance,Calories",
+      '901,"Dec 10, 2026, 6:30:00 PM",Run,Run,0,1800,5,320',
+    ].join("\r\n");
+    const result = await parse(
+      makeZip([
+        { name: "export\\", content: "", stored: true },
+        { name: "export\\activities.csv", content: csv, stored: true },
+      ])
+    );
+    const [run] = only(result.records, "exercise");
+    expect(run.data.durationMinutes).toBe(30);
+    expect(run.data.distanceMeters).toBe(5000);
+    expect(run.data.endedAt).toBe("2026-12-10T19:00:00.000Z");
+  });
+
+  it("handles Unix seconds, out-of-range timestamps, bad stages, and awake-only sleep", async () => {
+    const startSec = Math.floor(Date.parse("2026-12-10T17:30:00Z") / 1000);
+    const endSec = Math.floor(Date.parse("2026-12-11T01:30:00Z") / 1000);
+    const result = await parse(
+      JSON.stringify([
+        {
+          recordType: "Hydration",
+          startTime: startSec,
+          volume: { inMilliliters: 300 },
+        },
+        {
+          recordType: "Hydration",
+          startTime: 1e20,
+          volume: { inMilliliters: 300 },
+        },
+        {
+          recordType: "SleepSession",
+          startTime: startSec,
+          endTime: endSec,
+          stages: [
+            { startTime: "bad", endTime: endSec, stage: 4 },
+            { startTime: endSec, endTime: startSec, stage: 5 },
+            {
+              startTime: "2026-12-10T18:00:00Z",
+              endTime: "2026-12-10T22:00:00Z",
+              stage: 4,
+            },
+          ],
+        },
+      ])
+    );
+    expect(only(result.records, "water")).toHaveLength(1);
+    expect(only(result.records, "sleep")[0].data.lightMinutes).toBe(240);
+    expect(only(result.records, "sleep")[0].data.deepMinutes).toBe(0);
+
+    const awakeOnlyXml = `<!DOCTYPE HealthData><HealthData>
+      <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Watch"
+        value="HKCategoryValueSleepAnalysisAwake"
+        startDate="2026-12-10 01:00:00 +0530" endDate="2026-12-10 02:00:00 +0530" />
+    </HealthData>`;
+    expect((await parse(awakeOnlyXml)).counts.sleep).toBe(0);
+  });
+
+  it("falls back to timestamps when Apple Health workout duration is 0", async () => {
+    const xml = `<!DOCTYPE HealthData><HealthData>
+      <Workout workoutActivityType="HKWorkoutActivityTypeRunning"
+        duration="0" durationUnit="min"
+        startDate="2026-12-10 06:00:00 +0530" endDate="2026-12-10 06:45:00 +0530" />
+    </HealthData>`;
+    const [workout] = only((await parse(xml)).records, "exercise");
+    expect(workout.data.durationMinutes).toBe(45);
+  });
+
+  it("clamps external IDs over 200 characters and falls back cleanly on invalid timezones", async () => {
+    const longId = `activity:${"x".repeat(260)}`;
+    const clamped = clampExternalId(longId);
+    expect(clamped.length).toBeLessThanOrEqual(MAX_EXTERNAL_ID_LENGTH);
+    const repeated = numberRepeats([
+      { domain: "water", externalId: longId, data: { amountMl: 250 } },
+      { domain: "water", externalId: longId, data: { amountMl: 250 } },
+    ]);
+    expect(repeated[0].externalId.length).toBeLessThanOrEqual(MAX_EXTERNAL_ID_LENGTH);
+    expect(repeated[1].externalId.length).toBeLessThanOrEqual(MAX_EXTERNAL_ID_LENGTH);
+    expect(repeated[0].externalId).not.toBe(repeated[1].externalId);
+
+    expect(hourIn("Invalid/Zone", Date.parse("2026-12-10T09:00:00.000Z"))).toBe(9);
+    const badZone = await parseImportFile(new Blob([CSV_TEMPLATE]), {
+      timezone: "Invalid/Zone",
+    });
+    // Sleep validator rejects invalid timezones while hourIn falls back to UTC without throwing.
+    expect(badZone.counts).toEqual({ water: 1, food: 1, exercise: 1, sleep: 0 });
+    expect(badZone.issues[0]).toContain("timezone");
   });
 });

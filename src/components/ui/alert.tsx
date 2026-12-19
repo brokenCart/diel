@@ -6,10 +6,12 @@ import { WarningCircle } from "./icons";
 export function ErrorNote({
   children,
   onRetry,
+  action,
   className,
 }: {
   children: ReactNode;
   onRetry?: () => void;
+  action?: ReactNode;
   className?: string;
 }) {
   return (
@@ -22,8 +24,13 @@ export function ErrorNote({
     >
       <WarningCircle weight="fill" className="size-5 shrink-0" aria-hidden="true" />
       <span className="min-w-0 flex-1">{children}</span>
-      {onRetry ? (
-        <Button variant="destructive" onClick={onRetry} className="h-9">
+      {action ? (
+        action
+      ) : onRetry ? (
+        <Button
+          onClick={onRetry}
+          className="h-9 bg-destructive text-inverse hover:opacity-90"
+        >
           Retry
         </Button>
       ) : null}

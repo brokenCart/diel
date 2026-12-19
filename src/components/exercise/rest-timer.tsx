@@ -22,14 +22,38 @@ function formatClock(totalSeconds: number): string {
   return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
-function playCompletionTone() {
+let sharedAudioCtx: AudioContext | null = null;
+
+function getAudioContext(): AudioContext | null {
   try {
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext })
         .webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    if (!AudioCtx) return null;
+    if (!sharedAudioCtx || sharedAudioCtx.state === "closed") {
+      sharedAudioCtx = new AudioCtx();
+    }
+    return sharedAudioCtx;
+  } catch {
+    return null;
+  }
+}
+
+function unlockAudioContext() {
+  const ctx = getAudioContext();
+  if (ctx && ctx.state === "suspended") {
+    void ctx.resume().catch(() => {});
+  }
+}
+
+function playCompletionTone() {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === "suspended") {
+      void ctx.resume().catch(() => {});
+    }
     const now = ctx.currentTime;
 
     const notes = [660, 880];
@@ -45,19 +69,17 @@ function playCompletionTone() {
       osc.start(now + idx * 0.14);
       osc.stop(now + idx * 0.14 + 0.18);
     });
-
-    window.setTimeout(() => {
-      void ctx.close().catch(() => {});
-    }, 600);
   } catch {
     // Ignore audio errors when autoplay is blocked.
   }
 }
 
 function RestTimerInner({
+  open,
   initialSeconds,
   onDismiss,
 }: {
+  open: boolean;
   initialSeconds: number;
   onDismiss: () => void;
 }) {
@@ -77,7 +99,7 @@ function RestTimerInner({
   }, [soundEnabled]);
 
   useEffect(() => {
-    if (!running) {
+    if (!open || !running) {
       deadlineRef.current = null;
       return;
     }
@@ -102,9 +124,10 @@ function RestTimerInner({
       }
     }, 200);
     return () => window.clearInterval(id);
-  }, [running]);
+  }, [open, running]);
 
   function startFrom(seconds: number, nextTotal = totalSeconds) {
+    unlockAudioContext();
     const clamped = Math.max(0, Math.round(seconds));
     beepedRef.current = clamped === 0;
     remainingRef.current = clamped;
@@ -119,6 +142,20 @@ function RestTimerInner({
     }
   }
 
+  function nudge(delta: number) {
+    const clamped = Math.max(0, Math.round(remainingSeconds + delta));
+    beepedRef.current = clamped === 0;
+    remainingRef.current = clamped;
+    setTotalSeconds((prev) => Math.max(5, prev, clamped));
+    setRemainingSeconds(clamped);
+    if (clamped === 0) {
+      deadlineRef.current = null;
+      setRunning(false);
+    } else if (running) {
+      deadlineRef.current = Date.now() + clamped * 1000;
+    }
+  }
+
   function togglePause() {
     if (running) {
       const left =
@@ -130,6 +167,7 @@ function RestTimerInner({
       setRemainingSeconds(left);
       setRunning(false);
     } else {
+      unlockAudioContext();
       const startSeconds = remainingSeconds > 0 ? remainingSeconds : totalSeconds;
       beepedRef.current = false;
       remainingRef.current = startSeconds;
@@ -157,7 +195,7 @@ function RestTimerInner({
           </span>
           <div>
             <p className="text-sub font-semibold leading-tight">Rest timer</p>
-            <p className="text-foot text-secondary">
+            <p role="status" aria-live="polite" className="text-foot text-secondary">
               {done ? "Rest complete" : running ? "Resting" : "Paused"}
             </p>
           </div>
@@ -171,7 +209,7 @@ function RestTimerInner({
             aria-label={soundEnabled ? "Mute timer chime" : "Enable timer chime"}
             aria-pressed={soundEnabled}
             onClick={() => setSoundEnabled((v) => !v)}
-            className="flex size-8 items-center justify-center rounded-full bg-fill text-secondary transition duration-150 ease-ios hover:text-label active:scale-90"
+            className="flex size-8 items-center justify-center rounded-full bg-fill text-secondary transition duration-150 ease-ios hover:text-label active:scale-[var(--motion-scale-press)]"
           >
             {soundEnabled ? (
               <SpeakerHigh weight="fill" className="size-4" aria-hidden="true" />
@@ -183,7 +221,7 @@ function RestTimerInner({
             type="button"
             aria-label="Dismiss rest timer"
             onClick={onDismiss}
-            className="flex size-8 items-center justify-center rounded-full bg-fill text-secondary transition duration-150 ease-ios hover:text-label active:scale-90"
+            className="flex size-8 items-center justify-center rounded-full bg-fill text-secondary transition duration-150 ease-ios hover:text-label active:scale-[var(--motion-scale-press)]"
           >
             <X weight="bold" className="size-3.5" aria-hidden="true" />
           </button>
@@ -207,15 +245,15 @@ function RestTimerInner({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => startFrom(remainingSeconds - 15)}
-            className="h-8 rounded-full bg-fill px-2.5 text-foot font-semibold tabular-nums transition duration-150 ease-ios hover:bg-fill/80 active:scale-95"
+            onClick={() => nudge(-15)}
+            className="h-8 rounded-full bg-fill px-2.5 text-foot font-semibold tabular-nums transition duration-150 ease-ios hover:bg-fill/80 active:scale-[var(--motion-scale-press)]"
           >
             -15s
           </button>
           <button
             type="button"
-            onClick={() => startFrom(remainingSeconds + 15)}
-            className="h-8 rounded-full bg-fill px-2.5 text-foot font-semibold tabular-nums transition duration-150 ease-ios hover:bg-fill/80 active:scale-95"
+            onClick={() => nudge(15)}
+            className="h-8 rounded-full bg-fill px-2.5 text-foot font-semibold tabular-nums transition duration-150 ease-ios hover:bg-fill/80 active:scale-[var(--motion-scale-press)]"
           >
             +15s
           </button>
@@ -223,7 +261,7 @@ function RestTimerInner({
             type="button"
             onClick={togglePause}
             aria-label={running ? "Pause timer" : "Resume timer"}
-            className="flex h-8 items-center gap-1 rounded-full bg-label px-3 text-foot font-semibold text-inverse transition duration-150 ease-ios hover:opacity-90 active:scale-95"
+            className="flex h-8 items-center gap-1 rounded-full bg-label px-3 text-foot font-semibold text-inverse transition duration-150 ease-ios hover:opacity-90 active:scale-[var(--motion-scale-press)]"
           >
             {running ? (
               <>
@@ -241,7 +279,7 @@ function RestTimerInner({
             type="button"
             aria-label="Reset timer"
             onClick={() => startFrom(totalSeconds, totalSeconds)}
-            className="flex size-8 items-center justify-center rounded-full bg-fill text-secondary transition duration-150 ease-ios hover:text-label active:scale-90"
+            className="flex size-8 items-center justify-center rounded-full bg-fill text-secondary transition duration-150 ease-ios hover:text-label active:scale-[var(--motion-scale-press)]"
           >
             <ArrowCounterClockwise
               weight="bold"
@@ -258,7 +296,7 @@ function RestTimerInner({
               type="button"
               onClick={() => startFrom(secs, secs)}
               className={cn(
-                "h-8 rounded-full px-2.5 text-foot font-semibold tabular-nums transition duration-150 ease-ios active:scale-95",
+                "h-8 rounded-full px-2.5 text-foot font-semibold tabular-nums transition duration-150 ease-ios active:scale-[var(--motion-scale-press)]",
                 totalSeconds === secs
                   ? "bg-orange-500/15 text-exercise"
                   : "bg-fill text-secondary hover:text-label"
@@ -289,6 +327,7 @@ export function RestTimer({
       {triggerKey > 0 ? (
         <RestTimerInner
           key={triggerKey}
+          open={open}
           initialSeconds={initialSeconds}
           onDismiss={onDismiss}
         />

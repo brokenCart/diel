@@ -222,11 +222,14 @@ export function buildCrossDomainCorrelations(
   }
 ): CorrelationInsight[] {
   // 1. Sleep duration vs. same-date workout output (sleepDate is wake-up date).
-  const sleepWorkoutDays = days.filter(
+  const allSleepWorkoutDays = days.filter(
     (d) => d.sleepMinutes > 0 && d.exerciseMinutes > 0
   );
   const useVolumeForSleep =
-    sleepWorkoutDays.filter((d) => d.workoutVolumeKg > 0).length >= 3;
+    allSleepWorkoutDays.filter((d) => d.workoutVolumeKg > 0).length >= 3;
+  const sleepWorkoutDays = useVolumeForSleep
+    ? allSleepWorkoutDays.filter((d) => d.workoutVolumeKg > 0)
+    : allSleepWorkoutDays;
   const sleepWorkoutPoints: CorrelationPoint[] = sleepWorkoutDays.map((d) => ({
     date: d.date,
     x: roundOne(d.sleepMinutes / 60),
@@ -263,11 +266,14 @@ export function buildCrossDomainCorrelations(
   };
 
   // 2. Sleep quality vs. workout output.
-  const qualityDays = days.filter(
+  const allQualityDays = days.filter(
     (d) => d.sleepQuality !== null && d.exerciseMinutes > 0
   );
   const useVolumeForQuality =
-    qualityDays.filter((d) => d.workoutVolumeKg > 0).length >= 3;
+    allQualityDays.filter((d) => d.workoutVolumeKg > 0).length >= 3;
+  const qualityDays = useVolumeForQuality
+    ? allQualityDays.filter((d) => d.workoutVolumeKg > 0)
+    : allQualityDays;
   const qualityPoints: CorrelationPoint[] = qualityDays.map((d) => ({
     date: d.date,
     x: d.sleepQuality ?? 0,

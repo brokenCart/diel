@@ -72,15 +72,26 @@ export async function updateReminder(
   };
 
   // A time that has just passed starts tomorrow instead of sending right away.
+  const timingChanged =
+    timing.timeOfDay !== current.timeOfDay ||
+    timing.intervalMinutes !== current.intervalMinutes ||
+    timing.quietHoursStart !== current.quietHoursStart ||
+    timing.quietHoursEnd !== current.quietHoursEnd;
   const prefs = await ensureUserPreferences(userId);
   const latest = getLatestOccurrence(timing, getLocalClock(new Date(), prefs.timezone));
+  const lastOccurrence =
+    latest && latest.minutesLate > 0
+      ? latest.key
+      : timingChanged
+        ? null
+        : (existing?.lastOccurrence ?? null);
+  const now = new Date();
   const values = {
     ...timing,
     domain,
     enabled: patch.enabled ?? current.enabled,
-    lastOccurrence:
-      latest && latest.minutesLate > 0 ? latest.key : (existing?.lastOccurrence ?? null),
-    updatedAt: new Date(),
+    lastOccurrence,
+    updatedAt: now,
   };
 
   const [saved] = await db
@@ -164,7 +175,7 @@ export async function dispatchDueReminders(
   async function send({ schedule, clock, key }: (typeof due)[number]): Promise<number> {
     const [claimed] = await db
       .update(reminderSchedules)
-      .set({ lastOccurrence: key })
+      .set({ lastOccurrence: key, updatedAt: now })
       .where(
         and(
           eq(reminderSchedules.id, schedule.id),

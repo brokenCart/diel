@@ -14,13 +14,31 @@ export function hashText(text: string): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
+export const MAX_EXTERNAL_ID_LENGTH = 200;
+
+/** Keeps an external ID within the database limit while preserving uniqueness deterministically. */
+export function clampExternalId(id: string, maxLength = MAX_EXTERNAL_ID_LENGTH): string {
+  if (id.length <= maxLength) return id;
+  const suffix = `:${hashText(id)}`;
+  return `${id.slice(0, Math.max(0, maxLength - suffix.length))}${suffix}`;
+}
+
 /** Numbers repeats, so two equal drinks at the same minute both import. */
 export function numberRepeats(records: ImportRecord[]): ImportRecord[] {
   const seen = new Map<string, number>();
   return records.map((record) => {
-    const key = `${record.domain}|${record.externalId}`;
+    const baseId = clampExternalId(record.externalId);
+    const key = `${record.domain}|${baseId}`;
     const count = (seen.get(key) ?? 0) + 1;
     seen.set(key, count);
-    return count === 1 ? record : { ...record, externalId: `${record.externalId}:${count}` };
+    if (count === 1) {
+      return baseId === record.externalId ? record : { ...record, externalId: baseId };
+    }
+    const suffix = `:${count}`;
+    const prefix =
+      baseId.length + suffix.length <= MAX_EXTERNAL_ID_LENGTH
+        ? baseId
+        : clampExternalId(baseId, MAX_EXTERNAL_ID_LENGTH - suffix.length);
+    return { ...record, externalId: `${prefix}${suffix}` };
   });
 }

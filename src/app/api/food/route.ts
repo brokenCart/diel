@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { favoriteMeals, foodLogs } from "@/db/schema";
 import {
+  isUniqueViolation,
   parseDateQuery,
   parseJsonBody,
   validationErrorResponse,
@@ -51,40 +52,15 @@ export async function POST(request: Request) {
 
   const { saveAsFavorite, loggedAt, id, ...rest } = parsed.data;
 
-  const [created] = await db
-    .insert(foodLogs)
-    .values({
-      ...(id ? { id } : {}),
-      userId: session.user.id,
-      mealType: rest.mealType,
-      name: rest.name,
-      description: rest.description ?? null,
-      calories: rest.calories,
-      proteinG: rest.proteinG,
-      carbsG: rest.carbsG,
-      fatG: rest.fatG,
-      fiberG: rest.fiberG,
-      servingSize: rest.servingSize ?? null,
-      servingUnit: rest.servingUnit ?? null,
-      servings: rest.servings,
-      loggedAt: loggedAt ? new Date(loggedAt) : new Date(),
-      fdcId: rest.fdcId ?? null,
-      barcode: rest.barcode ?? null,
-      aiEstimated: rest.aiEstimated ?? false,
-      photoUrl: rest.photoUrl ?? null,
-      notes: rest.notes ?? null,
-      source: rest.source ?? (rest.aiEstimated ? "ai" : "manual"),
-    })
-    .returning();
-
-  let favorite = null;
-  if (saveAsFavorite) {
-    const [fav] = await db
-      .insert(favoriteMeals)
+  try {
+    const [created] = await db
+      .insert(foodLogs)
       .values({
+        ...(id ? { id } : {}),
         userId: session.user.id,
-        name: rest.name,
         mealType: rest.mealType,
+        name: rest.name,
+        description: rest.description ?? null,
         calories: rest.calories,
         proteinG: rest.proteinG,
         carbsG: rest.carbsG,
@@ -92,10 +68,42 @@ export async function POST(request: Request) {
         fiberG: rest.fiberG,
         servingSize: rest.servingSize ?? null,
         servingUnit: rest.servingUnit ?? null,
+        servings: rest.servings,
+        loggedAt: loggedAt ? new Date(loggedAt) : new Date(),
+        fdcId: rest.fdcId ?? null,
+        barcode: rest.barcode ?? null,
+        aiEstimated: rest.aiEstimated ?? false,
+        photoUrl: rest.photoUrl ?? null,
+        notes: rest.notes ?? null,
+        source: rest.source ?? (rest.aiEstimated ? "ai" : "manual"),
       })
       .returning();
-    favorite = fav;
-  }
 
-  return NextResponse.json({ log: created, favorite }, { status: 201 });
+    let favorite = null;
+    if (saveAsFavorite) {
+      const [fav] = await db
+        .insert(favoriteMeals)
+        .values({
+          userId: session.user.id,
+          name: rest.name,
+          mealType: rest.mealType,
+          calories: rest.calories,
+          proteinG: rest.proteinG,
+          carbsG: rest.carbsG,
+          fatG: rest.fatG,
+          fiberG: rest.fiberG,
+          servingSize: rest.servingSize ?? null,
+          servingUnit: rest.servingUnit ?? null,
+        })
+        .returning();
+      favorite = fav;
+    }
+
+    return NextResponse.json({ log: created, favorite }, { status: 201 });
+  } catch (err) {
+    if (isUniqueViolation(err)) {
+      return NextResponse.json({ error: "Entry ID already exists" }, { status: 409 });
+    }
+    throw err;
+  }
 }

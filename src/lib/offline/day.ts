@@ -17,12 +17,13 @@ export interface DayData {
 export async function readDay(
   db: DielDatabase,
   dateStr: string,
-  tzOffsetMinutes: number
+  tzOffsetMinutes: number,
+  todayStrOverride?: string
 ): Promise<DayData | null> {
   const meta = await db.meta.get("sync");
   if (!meta?.ready) return null;
 
-  const todayStr = getTodayDateStr(tzOffsetMinutes);
+  const todayStr = todayStrOverride ?? getTodayDateStr(tzOffsetMinutes);
   const historyStartStr = getDashboardHistoryStart(dateStr, todayStr);
   const historyStart = getUtcDayBounds(
     historyStartStr,

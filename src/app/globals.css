@@ -237,7 +237,7 @@
     --protein: #e11d48;
     --carbs: #b45f00;
     --fat: #0f766e;
-    --destructive: #d70015;
+    --destructive: #b80012;
     --scrim: rgba(0, 0, 0, 0.4);
 
     /* Phone tab bar. The labels sit just above the home indicator. */
@@ -271,7 +271,7 @@
     --separator: rgba(84, 84, 88, 0.55);
     --thumb-scroll: rgba(235, 235, 245, 0.3);
     --label: #ffffff;
-    --secondary: #a0a0a8;
+    --secondary: #aeaeb6;
     --inverse: #000000;
     --water: #38bdf8;
     --food: #34d399;
@@ -280,7 +280,7 @@
     --protein: #fb7185;
     --carbs: #fbbf24;
     --fat: #2dd4bf;
-    --destructive: #ff6961;
+    --destructive: #ff8078;
   }
 
   html:has(dialog[open]) {
@@ -297,7 +297,7 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     -webkit-tap-highlight-color: transparent;
-    caret-color: #0ea5e9;
+    caret-color: var(--water);
   }
 
   button,
@@ -311,7 +311,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid #0ea5e9;
+    outline: 2px solid var(--water);
     outline-offset: 2px;
   }
 
@@ -349,6 +349,10 @@
   input[aria-invalid="true"],
   input[aria-invalid="true"]::placeholder {
     color: var(--destructive);
+  }
+
+  input[aria-invalid="true"]:autofill {
+    -webkit-text-fill-color: var(--destructive);
   }
 
   * {
@@ -458,10 +462,13 @@
   .menu {
     position: fixed;
     inset: auto;
+    max-width: calc(100vw - 16px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     margin: 0;
     padding: 0.375rem;
     border: 0;
-    border-radius: 1.125rem;
+    border-radius: 1rem;
     background: var(--group);
     color: var(--label);
     box-shadow:
@@ -477,6 +484,11 @@
       display 120ms allow-discrete;
   }
 
+  .menu:focus-visible {
+    outline: 2px solid var(--water);
+    outline-offset: 2px;
+  }
+
   .menu:popover-open {
     opacity: 1;
     scale: 1;
@@ -488,7 +500,12 @@
   }
 
   @starting-style {
-    .menu:popover-open {
+    .menu:focus-visible {
+    outline: 2px solid var(--water);
+    outline-offset: 2px;
+  }
+
+  .menu:popover-open {
       opacity: 0;
       scale: var(--motion-scale-in);
     }
@@ -598,7 +615,7 @@
     border-radius: 9999px;
     background: linear-gradient(
       to right,
-      #f97316 var(--scrubber-pct, 0%),
+      var(--exercise) var(--scrubber-pct, 0%),
       var(--fill) var(--scrubber-pct, 0%)
     );
   }
@@ -609,7 +626,7 @@
     height: 0.875rem;
     margin-top: -0.25rem;
     border-radius: 9999px;
-    background: #f97316;
+    background: var(--exercise);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
     transition: transform 150ms var(--ease-ios), scale 150ms var(--ease-ios);
   }
@@ -624,7 +641,7 @@
     border-radius: 9999px;
     background: linear-gradient(
       to right,
-      #f97316 var(--scrubber-pct, 0%),
+      var(--exercise) var(--scrubber-pct, 0%),
       var(--fill) var(--scrubber-pct, 0%)
     );
   }
@@ -634,13 +651,102 @@
     height: 0.875rem;
     border: 0;
     border-radius: 9999px;
-    background: #f97316;
+    background: var(--exercise);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
     transition: transform 150ms var(--ease-ios), scale 150ms var(--ease-ios);
   }
 
   .guide-scrubber:active::-moz-range-thumb {
     scale: 1.15;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animate-slosh,
+    .animate-pulse,
+    .animate-goal-sheen,
+    .animate-ring,
+    .tank-fill,
+    .bar-clip {
+      animation: none !important;
+    }
+
+    .tank-fill {
+      transition: none;
+    }
+
+    .guide-scrubber:active::-webkit-slider-thumb,
+    .guide-scrubber:active::-moz-range-thumb {
+      scale: 1;
+    }
+
+    .animate-bar-rise,
+    .animate-bar-x,
+    .animate-dot-in,
+    .animate-star-in,
+    .animate-pop,
+    .flow-item {
+      animation: view-in var(--duration-state) ease-out both;
+      animation-delay: 0ms;
+    }
+
+    .collapsible {
+      transition: opacity var(--duration-state) ease-out;
+    }
+
+    .collapsible[data-state="closed"] {
+      transition:
+        grid-template-rows 0ms linear var(--duration-exit),
+        opacity var(--duration-exit) ease-in;
+    }
+
+    .bar-clip {
+      transition: background-color 160ms ease-out;
+    }
+
+    .sheet {
+      transform: translateY(var(--drag, 0px));
+      opacity: 0;
+      transition:
+        opacity 160ms ease-in,
+        overlay 160ms allow-discrete,
+        display 160ms allow-discrete;
+    }
+
+    .sheet[open] {
+      transform: translateY(var(--drag, 0px));
+      opacity: 1;
+      transition:
+        opacity 160ms ease-out,
+        overlay 160ms allow-discrete,
+        display 160ms allow-discrete;
+    }
+
+    .sheet[data-dragging="true"] {
+      transition: none;
+    }
+
+    .sheet::backdrop,
+    .sheet[open]::backdrop {
+      transition:
+        background-color 160ms ease-out,
+        overlay 160ms allow-discrete,
+        display 160ms allow-discrete;
+    }
+
+    .sheet[open]::backdrop {
+      background: rgba(0, 0, 0, calc(0.4 * (1 - var(--drag-progress, 0))));
+    }
+
+    .sheet[data-dragging="true"]::backdrop {
+      transition: none;
+    }
+
+    @starting-style {
+      .sheet[open] {
+        transform: none;
+        opacity: 0;
+      }
+    }
   }
 }
 
@@ -722,74 +828,6 @@
 
   html {
     scroll-behavior: auto;
-  }
-
-  .animate-slosh,
-  .animate-pulse,
-  .animate-goal-sheen,
-  .animate-ring,
-  .tank-fill,
-  .bar-clip {
-    animation: none !important;
-  }
-
-  .animate-bar-rise,
-  .animate-bar-x,
-  .animate-dot-in,
-  .animate-star-in,
-  .animate-pop,
-  .flow-item {
-    animation: view-in var(--duration-state) ease-out both;
-    animation-delay: 0ms;
-  }
-
-  .collapsible {
-    transition: opacity var(--duration-state) ease-out;
-  }
-
-  .collapsible[data-state="closed"] {
-    transition: opacity var(--duration-exit) ease-in;
-  }
-
-  .bar-clip {
-    transition: background-color 160ms ease-out;
-  }
-
-  .sheet {
-    transform: none;
-    opacity: 0;
-    transition:
-      opacity 160ms ease-in,
-      overlay 160ms allow-discrete,
-      display 160ms allow-discrete;
-  }
-
-  .sheet[open] {
-    transform: translateY(var(--drag, 0px));
-    opacity: 1;
-    transition:
-      opacity 160ms ease-out,
-      overlay 160ms allow-discrete,
-      display 160ms allow-discrete;
-  }
-
-  .sheet::backdrop,
-  .sheet[open]::backdrop {
-    transition:
-      background-color 160ms ease-out,
-      overlay 160ms allow-discrete,
-      display 160ms allow-discrete;
-  }
-
-  .sheet[open]::backdrop {
-    background: var(--scrim);
-  }
-
-  @starting-style {
-    .sheet[open] {
-      transform: none;
-      opacity: 0;
-    }
   }
 
   ::view-transition-group(*) {

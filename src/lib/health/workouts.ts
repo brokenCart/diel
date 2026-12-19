@@ -131,6 +131,7 @@ export function summarizePersonalRecords(
       bestReps: number;
       estimated1RmKg: number;
       achievedAt: string;
+      latestSetAt: string;
       totalSets: number;
     }
   >();
@@ -141,44 +142,61 @@ export function summarizePersonalRecords(
     if (!key) continue;
 
     const e1Rm = computeEstimated1Rm(set.weightKg, set.reps);
+    const roundedWeight = Math.round(set.weightKg * 100) / 100;
     const existing = byExercise.get(key);
 
     if (!existing) {
       byExercise.set(key, {
         exerciseName: set.exerciseName.trim(),
-        bestWeightKg: Math.round(set.weightKg * 100) / 100,
+        bestWeightKg: roundedWeight,
         bestReps: set.reps,
         estimated1RmKg: e1Rm,
         achievedAt: set.achievedAt,
+        latestSetAt: set.achievedAt,
         totalSets: 1,
       });
       continue;
     }
 
     existing.totalSets += 1;
-    if (set.achievedAt >= existing.achievedAt) {
+    if (Date.parse(set.achievedAt) >= Date.parse(existing.latestSetAt)) {
+      existing.latestSetAt = set.achievedAt;
       existing.exerciseName = set.exerciseName.trim();
     }
 
+    const beatsWeight = roundedWeight > existing.bestWeightKg;
     const beatsWeighted =
       e1Rm > existing.estimated1RmKg ||
-      (e1Rm === existing.estimated1RmKg && set.weightKg > existing.bestWeightKg);
+      (e1Rm === existing.estimated1RmKg && beatsWeight);
     const beatsBodyweight =
-      existing.estimated1RmKg === 0 &&
-      e1Rm === 0 &&
+      existing.bestWeightKg === 0 &&
+      roundedWeight === 0 &&
       set.reps > existing.bestReps;
 
-    if (beatsWeighted || beatsBodyweight) {
-      existing.bestWeightKg = Math.round(set.weightKg * 100) / 100;
-      existing.bestReps = set.reps;
-      existing.estimated1RmKg = e1Rm;
+    if (beatsWeight || beatsWeighted || beatsBodyweight) {
+      if (beatsWeight || beatsWeighted) {
+        existing.bestWeightKg = Math.max(existing.bestWeightKg, roundedWeight);
+      }
+      if (beatsWeighted || beatsBodyweight) {
+        existing.bestReps = set.reps;
+        existing.estimated1RmKg = e1Rm;
+      }
       existing.achievedAt = set.achievedAt;
     }
   }
 
-  return [...byExercise.values()].sort((a, b) => {
-    const dateDiff = Date.parse(b.achievedAt) - Date.parse(a.achievedAt);
-    if (dateDiff !== 0) return dateDiff;
-    return b.estimated1RmKg - a.estimated1RmKg;
-  });
+  return [...byExercise.values()]
+    .map((entry) => ({
+      exerciseName: entry.exerciseName,
+      bestWeightKg: entry.bestWeightKg,
+      bestReps: entry.bestReps,
+      estimated1RmKg: entry.estimated1RmKg,
+      achievedAt: entry.achievedAt,
+      totalSets: entry.totalSets,
+    }))
+    .sort((a, b) => {
+      const dateDiff = Date.parse(b.achievedAt) - Date.parse(a.achievedAt);
+      if (dateDiff !== 0) return dateDiff;
+      return b.estimated1RmKg - a.estimated1RmKg;
+    });
 }

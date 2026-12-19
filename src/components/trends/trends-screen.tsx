@@ -19,7 +19,7 @@ import { ErrorNote } from "@/components/ui/alert";
 import { withSmallUnits } from "@/components/ui/figure";
 import { Segmented } from "@/components/ui/form";
 import { DOMAINS, IconTile } from "@/components/ui/icons";
-import { FlowItem, PageTransition, SlidingIndicator } from "@/components/ui/motion";
+import { Collapsible, FlowItem, PageTransition, SlidingIndicator } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
 import { AiCoachSection } from "./ai-coach-section";
 import { CorrelationChart } from "./correlation-chart";
@@ -60,6 +60,7 @@ export function TrendsScreen() {
   const [range, setRange] = useState<AnalyticsRange>("30d");
   const [data, setData] = useState<AnalyticsResponseDto | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [lastError, setLastError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [selectedBars, setSelectedBars] = useState<Record<string, number | null>>(
     {}
@@ -129,6 +130,10 @@ export function TrendsScreen() {
     (offlineDb && !data && sync.status !== "syncing" && sync.status !== "synced"
       ? LOAD_ERRORS[sync.status]
       : null);
+  if (displayedError && displayedError !== lastError) {
+    setLastError(displayedError);
+  }
+  const signedOut = !data && sync.status === "signed-out";
 
   const subtitle = data
     ? `${formatReadableDate(data.startDate)} to ${formatReadableDate(data.endDate)}`
@@ -180,16 +185,33 @@ export function TrendsScreen() {
           </div>
         </header>
 
-        {displayedError ? (
-          <ErrorNote
-            onRetry={() => {
-              if (offlineDb) void sync.sync();
-              else setReloadKey((k) => k + 1);
-            }}
-          >
-            {displayedError}
-          </ErrorNote>
-        ) : null}
+        <Collapsible open={Boolean(displayedError)}>
+          {lastError ? (
+            <ErrorNote
+              onRetry={
+                signedOut
+                  ? undefined
+                  : () => {
+                      setError(null);
+                      setReloadKey((k) => k + 1);
+                      if (offlineDb) void sync.sync();
+                    }
+              }
+              action={
+                signedOut ? (
+                  <a
+                    href="/login"
+                    className="inline-flex h-9 shrink-0 items-center justify-center rounded-full bg-destructive px-4 text-sub font-semibold text-inverse transition duration-150 ease-ios hover:opacity-90 active:scale-[var(--motion-scale-press)]"
+                  >
+                    Sign in
+                  </a>
+                ) : undefined
+              }
+            >
+              {lastError}
+            </ErrorNote>
+          ) : null}
+        </Collapsible>
 
         {!data && !displayedError ? (
           <div aria-busy="true" aria-label="Loading trends" className="space-y-6">
@@ -322,21 +344,21 @@ export function TrendsScreen() {
                   {macroAvgTotal > 0 ? (
                     <>
                       <span
-                        className="bg-rose-500 transition-[width] duration-500 ease-ios"
+                        className="h-full origin-left bg-rose-500 animate-bar-x"
                         style={{
-                          width: `${(data.summary.food.avgProteinG / macroAvgTotal) * 100}%`,
+                          flexGrow: data.summary.food.avgProteinG,
                         }}
                       />
                       <span
-                        className="bg-amber-500 transition-[width] duration-500 ease-ios"
+                        className="h-full origin-left bg-amber-500 animate-bar-x"
                         style={{
-                          width: `${(data.summary.food.avgCarbsG / macroAvgTotal) * 100}%`,
+                          flexGrow: data.summary.food.avgCarbsG,
                         }}
                       />
                       <span
-                        className="bg-teal-500 transition-[width] duration-500 ease-ios"
+                        className="h-full origin-left bg-teal-500 animate-bar-x"
                         style={{
-                          width: `${(data.summary.food.avgFatG / macroAvgTotal) * 100}%`,
+                          flexGrow: data.summary.food.avgFatG,
                         }}
                       />
                     </>
@@ -383,7 +405,11 @@ export function TrendsScreen() {
                   </div>
                 </div>
                 {data.summary.exercise.totalVolumeKg > 0 ? (
-                  <div className="relative grid grid-cols-2 rounded-full bg-fill p-0.5">
+                  <div
+                    role="radiogroup"
+                    aria-label="Exercise metric"
+                    className="relative grid grid-cols-2 rounded-full bg-fill p-0.5"
+                  >
                     <SlidingIndicator
                       count={2}
                       index={activeExerciseMetric === "minutes" ? 0 : 1}
@@ -395,6 +421,8 @@ export function TrendsScreen() {
                       <button
                         key={mode}
                         type="button"
+                        role="radio"
+                        aria-checked={activeExerciseMetric === mode}
                         onClick={() => {
                           setExerciseMetric(mode);
                           setSelectedBars((prev) => ({ ...prev, exercise: null }));

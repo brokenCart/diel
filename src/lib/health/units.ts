@@ -70,13 +70,13 @@ export function toCanonicalVolumeMl(value: number, unitSystem: UnitSystem): numb
 
 export function formatWeight(kg: number, unitSystem: UnitSystem): string {
   if (unitSystem === "imperial") {
-    return `${kgToLb(kg)} lb`;
+    return `${formatNumber(kgToLb(kg))} lb`;
   }
-  return `${Math.round(kg * 10) / 10} kg`;
+  return `${formatNumber(Math.round(kg * 10) / 10)} kg`;
 }
 
 export function displayWeightValue(kg: number, unitSystem: UnitSystem): number {
-  return unitSystem === "imperial" ? kgToLb(kg) : Math.round(kg * 10) / 10;
+  return unitSystem === "imperial" ? kgToLb(kg) : Math.round(kg * 100) / 100;
 }
 
 export function toCanonicalWeightKg(value: number, unitSystem: UnitSystem): number {

@@ -13,11 +13,10 @@ import {
   workoutTemplateExercises,
   workoutTemplates,
 } from "@/db/schema";
-import { selectWorkingSets } from "@/lib/exercise-service";
+import { recomputeExercisePrs } from "@/lib/exercise-service";
 import {
   exerciseValues,
   foodValues,
-  setValues,
   sleepValues,
   waterValues,
 } from "@/lib/health/log-values";
@@ -288,14 +287,38 @@ async function replaceSets(
   sets: NonNullable<LogInput<"exercise">["sets"]>,
   now: Date
 ) {
-  await removeSets(tx, userId, logId, now);
-  if (sets.length === 0) return;
-  const history = await selectWorkingSets(userId, { exceptLogId: logId, executor: tx });
-  await tx
-    .insert(workoutSets)
-    .values(
-      setValues(sets, history).map((set) => ({ ...set, exerciseLogId: logId, userId }))
+  const previousSets = await tx
+    .select({ exerciseName: workoutSets.exerciseName })
+    .from(workoutSets)
+    .where(
+      and(
+        eq(workoutSets.exerciseLogId, logId),
+        eq(workoutSets.userId, userId),
+        isNull(workoutSets.deletedAt)
+      )
     );
+  await removeSets(tx, userId, logId, now);
+  if (sets.length > 0) {
+    await tx.insert(workoutSets).values(
+      sets.map((s) => ({
+        exerciseLogId: logId,
+        userId,
+        exerciseName: s.exerciseName,
+        setNumber: s.setNumber,
+        reps: s.reps,
+        weightKg: s.weightKg,
+        rpe: s.rpe ?? null,
+        isWarmup: s.isWarmup,
+        isPr: false,
+        restSeconds: s.restSeconds ?? null,
+      }))
+    );
+  }
+  const affectedNames = [
+    ...previousSets.map((s) => s.exerciseName),
+    ...sets.map((s) => s.exerciseName),
+  ];
+  await recomputeExercisePrs(tx, userId, affectedNames, now);
 }
 
 async function readRecord(
@@ -343,7 +366,9 @@ async function writeUpsert(
     case "food": {
       const values = { ...stamp, ...foodValues(data, stamp.editedAt) };
       if (exists) {
-        await tx.update(foodLogs).set(values)
+        const { source: _source, ...updateValues } = values;
+        void _source;
+        await tx.update(foodLogs).set(updateValues)
           .where(and(eq(foodLogs.id, id), eq(foodLogs.userId, userId)));
         return;
       }
@@ -445,10 +470,23 @@ async function applyPresetMutation(
   if (op === "upsert") {
     const parsed = SECONDARY_SCHEMAS.presets.safeParse(mutation.data);
     if (!parsed.success) {
+      const [existing] = await db
+        .select()
+        .from(waterPresets)
+        .where(
+          and(
+            eq(waterPresets.id, id),
+            eq(waterPresets.userId, userId),
+            isNull(waterPresets.deletedAt)
+          )
+        )
+        .limit(1);
       return {
         id,
         status: "rejected",
-        record: null,
+        record: existing
+          ? (toRecord(existing) as unknown as SyncPushResult["record"])
+          : null,
         error: parsed.error.issues[0]?.message ?? "Invalid preset",
       };
     }
@@ -539,10 +577,23 @@ async function applyFavoriteMutation(
   if (op === "upsert") {
     const parsed = SECONDARY_SCHEMAS.favorites.safeParse(mutation.data);
     if (!parsed.success) {
+      const [existing] = await db
+        .select()
+        .from(favoriteMeals)
+        .where(
+          and(
+            eq(favoriteMeals.id, id),
+            eq(favoriteMeals.userId, userId),
+            isNull(favoriteMeals.deletedAt)
+          )
+        )
+        .limit(1);
       return {
         id,
         status: "rejected",
-        record: null,
+        record: existing
+          ? (toRecord(existing) as unknown as SyncPushResult["record"])
+          : null,
         error: parsed.error.issues[0]?.message ?? "Invalid favorite",
       };
     }
@@ -629,10 +680,27 @@ async function applyTemplateMutation(
   if (op === "upsert") {
     const parsed = SECONDARY_SCHEMAS.templates.safeParse(mutation.data);
     if (!parsed.success) {
+      const [existing] = await db
+        .select()
+        .from(workoutTemplates)
+        .where(
+          and(
+            eq(workoutTemplates.id, id),
+            eq(workoutTemplates.userId, userId),
+            isNull(workoutTemplates.deletedAt)
+          )
+        )
+        .limit(1);
+      const record = existing
+        ? {
+            ...toRecord(existing),
+            exercises: (await activeTemplateExercises(userId, [id], db)).get(id) ?? [],
+          }
+        : null;
       return {
         id,
         status: "rejected",
-        record: null,
+        record: record as unknown as SyncPushResult["record"],
         error: parsed.error.issues[0]?.message ?? "Invalid template",
       };
     }
@@ -766,10 +834,11 @@ async function applyMutation(
   if (op === "upsert") {
     const result = LOG_SCHEMAS[domain].safeParse(mutation.data);
     if (!result.success) {
+      const record = await db.transaction((tx) => readRecord(tx, domain, userId, id));
       return {
         id,
         status: "rejected",
-        record: null,
+        record,
         error: result.error.issues[0]?.message ?? "Invalid entry",
       };
     }
@@ -807,7 +876,27 @@ async function applyMutation(
           .update(table)
           .set({ deletedAt: now, updatedAt: now, editedAt })
           .where(and(eq(table.id, id), eq(table.userId, userId)));
-        if (domain === "exercise") await removeSets(tx, userId, id, now);
+        if (domain === "exercise") {
+          const affectedSets = await tx
+            .select({ exerciseName: workoutSets.exerciseName })
+            .from(workoutSets)
+            .where(
+              and(
+                eq(workoutSets.exerciseLogId, id),
+                eq(workoutSets.userId, userId),
+                isNull(workoutSets.deletedAt)
+              )
+            );
+          await removeSets(tx, userId, id, now);
+          if (affectedSets.length > 0) {
+            await recomputeExercisePrs(
+              tx,
+              userId,
+              affectedSets.map((s) => s.exerciseName),
+              now
+            );
+          }
+        }
       }
     }
 

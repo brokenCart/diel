@@ -3,7 +3,7 @@ import { EXERCISE_CATEGORIES, INTENSITY_LEVELS } from "@/lib/validators/exercise
 import { MEAL_TYPES, type MealType } from "@/lib/validators/food";
 import { LOG_SCHEMAS } from "@/lib/validators/sync";
 import { classifyActivity } from "./activities";
-import { hashText } from "./ids";
+import { clampExternalId, hashText } from "./ids";
 import { isNap } from "./sleep-sessions";
 import { ImportFileError, type ImportRecord, type ParserOutput } from "./types";
 import { convert, mealTypeAt, minutesBetween, parseInstant, roundOrNull } from "./values";
@@ -146,6 +146,9 @@ function readRow(read: Reader, externalId: string, timezone: string): ImportReco
       const duration = readNumber(read, "duration");
       const wake = end ?? (duration === null ? null : start + duration * 60_000);
       if (wake === null) throw new RowError("end is empty");
+      if (!Number.isFinite(wake) || Math.abs(wake) > 8.64e15) {
+        throw new RowError("end is out of range");
+      }
       const nap = read("nap").toLowerCase();
       return {
         domain: "sleep",
@@ -188,7 +191,7 @@ export function parseDielCsv([header, ...rows]: string[][], timezone: string): P
   rows.forEach((row, index) => {
     const read: Reader = (column) => row[indexes[column]]?.trim() ?? "";
     const externalId = read("id")
-      ? `id:${read("id").slice(0, 190)}`
+      ? clampExternalId(`id:${read("id")}`)
       : `row:${hashText(row.map((cell) => cell.trim()).join("\u001f"))}`;
     try {
       const record = readRow(read, externalId, timezone);

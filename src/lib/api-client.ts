@@ -3,7 +3,8 @@ export async function sendJson<T>(
   url: string,
   method: "POST" | "PATCH" | "DELETE",
   fallbackError: string,
-  body?: unknown
+  body?: unknown,
+  signal?: AbortSignal
 ): Promise<T> {
   let res: Response;
   try {
@@ -11,8 +12,10 @@ export async function sendJson<T>(
       method,
       headers: body ? { "Content-Type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
+      signal,
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
     throw new Error(`${fallbackError}. Check your connection.`);
   }
   const json = await res.json().catch(() => ({}));

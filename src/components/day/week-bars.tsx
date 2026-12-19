@@ -51,7 +51,7 @@ export function WeekBars({
       aria-label="This week"
       className={cn("flex flex-col rounded-card bg-surface p-5", className)}
     >
-      <dl className="flex justify-between gap-4">
+      <dl className="flex flex-wrap justify-between gap-4">
         <div>
           <dt className="text-sub font-semibold text-secondary">Daily average</dt>
           <dd className={cn("text-figure font-bold tabular-nums max-[359px]:text-title", DOMAINS[domain].text)}>
@@ -68,9 +68,13 @@ export function WeekBars({
       <div className="relative mt-5 min-h-36 flex-1">
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 border-t-2 border-dotted border-secondary/50 transition-[bottom] duration-500 ease-ios"
-          style={{ bottom: `${(goal / max) * 100}%` }}
-        />
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+        >
+          <div
+            className="absolute inset-x-0 top-0 h-full border-t-2 border-dotted border-secondary/50 transition-transform duration-500 ease-ios motion-reduce:transition-none"
+            style={{ transform: `translateY(${(1 - goal / max) * 100}%)` }}
+          />
+        </div>
         <ol className="absolute inset-0 grid grid-cols-7 gap-2 sm:gap-3">
           {values.map((day, index) => {
             const pct =

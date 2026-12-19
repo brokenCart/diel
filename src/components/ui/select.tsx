@@ -43,17 +43,35 @@ export function SelectRow<T extends string | number>({
     };
   }, [open]);
 
+  function scrollActiveIntoView(index: number) {
+    menuRef.current
+      ?.querySelector<HTMLElement>(`#${CSS.escape(`${id}-${index}`)}`)
+      ?.scrollIntoView({ block: "nearest" });
+  }
+
   function place() {
     const menu = menuRef.current;
     const row = triggerRef.current?.getBoundingClientRect();
     if (!menu || !row) return;
     const { clientWidth, clientHeight } = document.documentElement;
-    const height = options.length * OPTION_PX + 12;
-    const above = row.bottom + height + MARGIN_PX > clientHeight && row.top > height;
+    const desiredHeight = options.length * OPTION_PX + 12;
+    const spaceBelow = clientHeight - row.bottom - MARGIN_PX;
+    const spaceAbove = row.top - MARGIN_PX;
+    const above = spaceBelow < desiredHeight && spaceAbove > spaceBelow;
+    const available = above ? spaceAbove : spaceBelow;
+    const maxHeight = Math.max(120, Math.min(desiredHeight, available));
+    menu.style.maxHeight = `${maxHeight}px`;
+    menu.style.maxWidth = `${Math.max(160, clientWidth - MARGIN_PX * 2)}px`;
     menu.style.right = `${Math.max(MARGIN_PX, clientWidth - row.right + MARGIN_PX)}px`;
-    menu.style.top = above ? "auto" : `${row.bottom - 4}px`;
-    menu.style.bottom = above ? `${clientHeight - row.top - 4}px` : "auto";
-    menu.style.transformOrigin = above ? "bottom right" : "top right";
+    if (above) {
+      menu.style.top = "auto";
+      menu.style.bottom = `${Math.max(MARGIN_PX, clientHeight - row.top - 4)}px`;
+      menu.style.transformOrigin = "bottom right";
+    } else {
+      menu.style.bottom = "auto";
+      menu.style.top = `${Math.max(MARGIN_PX, row.bottom - 4)}px`;
+      menu.style.transformOrigin = "top right";
+    }
   }
 
   function pick(index: number) {
@@ -64,6 +82,10 @@ export function SelectRow<T extends string | number>({
 
   function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (options.length === 0) {
+      if (e.key === "Tab") menuRef.current?.hidePopover();
+      return;
+    }
     const last = options.length - 1;
     const moves: Record<string, number> = {
       ArrowDown: Math.min(last, active + 1),
@@ -71,23 +93,44 @@ export function SelectRow<T extends string | number>({
       Home: 0,
       End: last,
     };
+    const isTypingSpace = e.key === " " && e.timeStamp - typed.current.at < 700 && typed.current.text.length > 0;
     if (e.key in moves) {
       e.preventDefault();
-      setActive(moves[e.key]);
-    } else if (e.key === "Enter" || e.key === " ") {
+      const next = moves[e.key];
+      setActive(next);
+      scrollActiveIntoView(next);
+    } else if (e.key === "Enter" || (e.key === " " && !isTypingSpace)) {
       e.preventDefault();
       pick(active);
     } else if (e.key === "Tab") {
       menuRef.current?.hidePopover();
     } else if (e.key.length === 1) {
+      e.preventDefault();
       const now = e.timeStamp;
-      const text =
-        (now - typed.current.at < 700 ? typed.current.text : "") + e.key.toLowerCase();
+      const fresh = now - typed.current.at >= 700;
+      const lower = e.key.toLowerCase();
+      // Repeating a single letter cycles forward through matching options.
+      if (!fresh && typed.current.text.length === 1 && typed.current.text === lower) {
+        typed.current = { text: lower, at: now };
+        for (let offset = 1; offset <= options.length; offset++) {
+          const candidate = (active + offset) % options.length;
+          if (options[candidate].label.toLowerCase().startsWith(lower)) {
+            setActive(candidate);
+            scrollActiveIntoView(candidate);
+            break;
+          }
+        }
+        return;
+      }
+      const text = (fresh ? "" : typed.current.text) + lower;
       typed.current = { text, at: now };
       const match = options.findIndex((option) =>
         option.label.toLowerCase().startsWith(text)
       );
-      if (match >= 0) setActive(match);
+      if (match >= 0) {
+        setActive(match);
+        scrollActiveIntoView(match);
+      }
     }
   }
 
@@ -98,6 +141,7 @@ export function SelectRow<T extends string | number>({
         label={label}
         value={options[selectedIndex]?.label ?? String(value)}
         popoverTarget={`${id}-menu`}
+        aria-controls={`${id}-menu`}
         aria-haspopup="listbox"
         aria-expanded={open}
         onKeyDown={(e) => {
@@ -117,12 +161,17 @@ export function SelectRow<T extends string | number>({
         role="listbox"
         tabIndex={-1}
         aria-label={label}
-        aria-activedescendant={`${id}-${active}`}
+        aria-activedescendant={
+          open && options.length > 0 ? `${id}-${active}` : undefined
+        }
         onKeyDown={handleKeyDown}
         onBeforeToggle={(e) => {
+          typed.current = { text: "", at: 0 };
           if (e.newState !== "open") return;
-          setActive(Math.max(0, selectedIndex));
+          const next = Math.max(0, selectedIndex);
+          setActive(next);
           place();
+          requestAnimationFrame(() => scrollActiveIntoView(next));
         }}
         onToggle={(e) => setOpen(e.newState === "open")}
         className="menu"
@@ -137,11 +186,11 @@ export function SelectRow<T extends string | number>({
             onPointerMove={() => setActive(index)}
             className={cn(
               "flex h-11 cursor-pointer items-center gap-6 rounded-xl px-3 text-headline transition-colors duration-150 active:bg-fill",
-              index === active ? "bg-fill" : "",
+              index === active ? "bg-fill ring-2 ring-inset ring-water" : "",
               index === selectedIndex ? "font-semibold" : ""
             )}
           >
-            <span className="flex-1 whitespace-nowrap">{option.label}</span>
+            <span className="min-w-0 flex-1 truncate">{option.label}</span>
             <Check
               weight="bold"
               aria-hidden="true"

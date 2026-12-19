@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { exerciseLogs, workoutSets } from "@/db/schema";
@@ -28,6 +28,11 @@ export async function GET() {
         isNull(exerciseLogs.deletedAt),
         eq(workoutSets.isWarmup, false)
       )
+    )
+    .orderBy(
+      asc(exerciseLogs.startedAt),
+      asc(exerciseLogs.id),
+      asc(workoutSets.setNumber)
     );
 
   const records = summarizePersonalRecords(

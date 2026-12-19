@@ -63,14 +63,18 @@ export function FoodForm({
   meal,
   initialTab = "manual",
   initialLog,
+  sheetOpen = true,
 }: {
   onDone: () => void;
   meal?: MealType;
   initialTab?: FoodTab;
   initialLog?: FoodLogDto;
+  sheetOpen?: boolean;
 }) {
   const { createLog, updateLog, logTimestamp, todayStr } = useDay();
   const [tab, setTab] = useState<FoodTab>(initialLog ? "manual" : initialTab);
+  const [prevTab, setPrevTab] = useState<FoodTab>(tab);
+  const [photoBroken, setPhotoBroken] = useState(false);
   const [selectedBase, setSelectedBase] = useState<NutritionItemDto | null>(null);
   const [lastBase, setLastBase] = useState<NutritionItemDto | null>(null);
   if (selectedBase && selectedBase !== lastBase) setLastBase(selectedBase);
@@ -130,12 +134,44 @@ export function FoodForm({
     setFiberG(scaled.fiberG > 0 ? String(scaled.fiberG) : "");
   }
 
+  function handleTabChange(next: FoodTab) {
+    setPrevTab(tab);
+    setTab(next);
+  }
+
+  function handleAiDraftChange(patch: Partial<AiMealDraft>) {
+    setAiDraft((prev) => ({ ...prev, ...patch }));
+    if (patch.result !== undefined && aiEditIndex !== null) {
+      setAiEditIndex(null);
+      setAiMeta({
+        aiEstimated: false,
+        photoUrl: null,
+        source: "manual",
+        servingSize: null,
+        servingUnit: null,
+      });
+    }
+  }
+
+  function clearAiEdit() {
+    setAiEditIndex(null);
+    setAiMeta({
+      aiEstimated: false,
+      photoUrl: null,
+      source: "manual",
+      servingSize: null,
+      servingUnit: null,
+    });
+    setPhotoBroken(false);
+  }
+
   function handleSelectFood(item: NutritionItemDto) {
     const label = item.brand
       ? `${item.name} (${item.brand})`.slice(0, 120)
       : item.name.slice(0, 120);
     setSelectedBase(item);
     setAiEditIndex(null);
+    setPhotoBroken(false);
     setAiMeta({
       aiEstimated: false,
       photoUrl: null,
@@ -145,7 +181,7 @@ export function FoodForm({
     });
     setName(label);
     applyServingCount(item, "1");
-    setTab("manual");
+    handleTabChange("manual");
   }
 
   function handleEditAiItem(
@@ -155,6 +191,7 @@ export function FoodForm({
   ) {
     setSelectedBase(null);
     setAiEditIndex(index);
+    setPhotoBroken(false);
     if (meta.mealType) setMealType(meta.mealType);
     setName(item.name);
     setCalories(String(item.calories));
@@ -173,7 +210,7 @@ export function FoodForm({
       servingSize: item.servingSize,
       servingUnit: item.servingUnit,
     });
-    setTab("manual");
+    handleTabChange("manual");
   }
 
   function clearSelectedFood() {
@@ -196,7 +233,7 @@ export function FoodForm({
     });
     setAiEditIndex(null);
     setSaveAsFavorite(false);
-    setTab("ai");
+    handleTabChange("ai");
     return true;
   }
 
@@ -264,28 +301,51 @@ export function FoodForm({
             ariaLabel="Entry mode"
             options={TAB_OPTIONS}
             value={tab}
-            onChange={setTab}
+            onChange={handleTabChange}
           />
         )
       }
     >
       <ViewSwap
         swapKey={tab}
-        direction={tab === "manual" ? "back" : "forward"}
+        direction={
+          TAB_OPTIONS.findIndex((opt) => opt.value === tab) <
+          TAB_OPTIONS.findIndex((opt) => opt.value === prevTab)
+            ? "back"
+            : "forward"
+        }
         className="space-y-6"
       >
         {tab === "search" ? (
-          <NutritionSearch onSelect={handleSelectFood} />
+          <NutritionSearch onSelect={handleSelectFood} sheetOpen={sheetOpen} />
         ) : tab === "ai" ? (
           <AiMealLog
             mealType={mealType}
+            onMealTypeChange={setMealType}
             draft={aiDraft}
-            onDraftChange={(patch) => setAiDraft((prev) => ({ ...prev, ...patch }))}
+            onDraftChange={handleAiDraftChange}
             onEditItem={handleEditAiItem}
             onDone={onDone}
+            sheetOpen={sheetOpen}
           />
         ) : (
           <>
+            <Collapsible open={aiEditIndex !== null}>
+              {aiEditIndex !== null ? (
+                <div className="flex items-center justify-between gap-3 rounded-2xl bg-group px-4 py-3">
+                  <p className="text-sub font-medium text-secondary">
+                    Editing AI estimate item
+                  </p>
+                  <button
+                    type="button"
+                    onClick={clearAiEdit}
+                    className="shrink-0 rounded-full bg-fill px-3 py-1 text-foot font-semibold text-secondary transition duration-150 ease-ios hover:text-label active:scale-[var(--motion-scale-press)]"
+                  >
+                    Clear
+                  </button>
+                </div>
+              ) : null}
+            </Collapsible>
             <Collapsible open={Boolean(selectedBase)}>
               {lastBase ? (
                 <div className="space-y-3 rounded-2xl bg-group p-3.5">
@@ -328,6 +388,7 @@ export function FoodForm({
                         min={0.1}
                         max={100}
                         step="any"
+                        required={Boolean(selectedBase)}
                         aria-label="Servings"
                         value={servings}
                         onChange={(e) => applyServingCount(lastBase, e.target.value)}
@@ -339,13 +400,14 @@ export function FoodForm({
               ) : null}
             </Collapsible>
 
-            {aiMeta.photoUrl ? (
+            {aiMeta.photoUrl && !photoBroken ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={aiMeta.photoUrl}
                 alt="Meal photo"
                 loading="lazy"
                 referrerPolicy="no-referrer"
+                onError={() => setPhotoBroken(true)}
                 className="max-h-48 w-full rounded-2xl bg-group object-cover"
               />
             ) : null}
@@ -356,6 +418,8 @@ export function FoodForm({
                 label="Calories"
                 unit="kcal"
                 placeholder="0"
+                step="1"
+                max={20000}
                 value={calories}
                 onChange={setCalories}
                 className="text-food"

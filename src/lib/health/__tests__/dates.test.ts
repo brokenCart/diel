@@ -1,8 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   addMonths,
+  clampTzOffset,
   formatRelativeDay,
+  getLocalDateStrFromTimestamp,
   getMonthWeeks,
+  getTodayDateStr,
+  getUtcDayBounds,
   getWeekDates,
   toLocalDateTimeInput,
 } from "../dates";
@@ -67,5 +71,26 @@ describe("toLocalDateTimeInput", () => {
     const local = new Date(2026, 0, 5, 7, 9);
     expect(toLocalDateTimeInput(local)).toBe("2026-01-05T07:09");
     expect(toLocalDateTimeInput(local.toISOString())).toBe("2026-01-05T07:09");
+  });
+});
+
+describe("timezone offset clamping", () => {
+  it("clamps extreme or invalid offsets to valid bounds", () => {
+    expect(clampTzOffset(1e15)).toBe(840);
+    expect(clampTzOffset(-1e15)).toBe(-840);
+    expect(clampTzOffset(Number.NaN)).toBe(0);
+    expect(clampTzOffset(-330)).toBe(-330);
+
+    vi.useFakeTimers();
+    try {
+      const now = new Date("2026-12-18T12:00:00.000Z");
+      vi.setSystemTime(now);
+      expect(getTodayDateStr(1e15)).toBe(getTodayDateStr(840));
+      expect(getTodayDateStr(-1e15)).toBe(getTodayDateStr(-840));
+      expect(getLocalDateStrFromTimestamp(now, Number.NaN)).toBe("2026-12-18");
+      expect(getUtcDayBounds("2026-12-18", 1e15)).toEqual(getUtcDayBounds("2026-12-18", 840));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

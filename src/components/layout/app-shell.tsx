@@ -66,7 +66,7 @@ function Sidebar({ user, pathname }: { user: ShellUser; pathname: string }) {
     >
       <Link
         href="/"
-        className="mb-7 flex items-center gap-2.5 self-start rounded-xl px-2 transition-transform duration-150 ease-ios active:scale-[0.98]"
+        className="mb-7 flex items-center gap-2.5 self-start rounded-xl px-2 transition-transform duration-150 ease-ios active:scale-[var(--motion-scale-press)]"
       >
         <BrandMark size="sm" />
         <span className="text-title font-bold">Diel</span>
@@ -88,14 +88,14 @@ function Sidebar({ user, pathname }: { user: ShellUser; pathname: string }) {
               href={href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "group relative z-10 flex h-12 items-center gap-3 rounded-2xl px-2.5 text-headline transition duration-150 ease-ios active:scale-[0.98]",
+                "group relative z-10 flex h-12 items-center gap-3 rounded-2xl px-2.5 text-headline transition duration-150 ease-ios active:scale-[var(--motion-scale-press)]",
                 active ? "font-semibold" : "font-medium hover:bg-fill/70"
               )}
             >
               <span
                 aria-hidden="true"
                 className={cn(
-                  "flex size-7 items-center justify-center rounded-lg transition-transform duration-200 ease-ios group-hover:scale-105 group-active:scale-95",
+                  "flex size-7 items-center justify-center rounded-lg transition-transform duration-200 ease-ios group-hover:scale-105 group-active:scale-[var(--motion-scale-press)] motion-reduce:group-hover:scale-100",
                   solid,
                   href === "/" || href === "/trends" ? "text-inverse" : "text-white"
                 )}
@@ -119,13 +119,15 @@ function Sidebar({ user, pathname }: { user: ShellUser; pathname: string }) {
         href="/settings"
         aria-current={settingsActive ? "page" : undefined}
         className={cn(
-          "mt-auto flex items-center gap-3 rounded-2xl p-2.5 transition duration-150 ease-ios active:scale-[0.98]",
+          "mt-auto flex items-center gap-3 rounded-2xl p-2.5 transition duration-150 ease-ios active:scale-[var(--motion-scale-press)]",
           settingsActive ? "bg-surface" : "hover:bg-fill/70"
         )}
       >
         <Avatar name={user.name || user.email} className="size-9" />
         <span className="min-w-0">
-          <span className="block truncate text-sub font-semibold">{user.name}</span>
+          <span className="block truncate text-sub font-semibold">
+            {user.name || user.email}
+          </span>
           <span className="block text-foot text-secondary">Settings</span>
         </span>
       </Link>
@@ -164,7 +166,7 @@ function TabBar({ pathname }: { pathname: string }) {
                 <span className="flex h-8 items-center justify-center">
                   <Glyph
                     weight="fill"
-                    className="size-6 transition-transform duration-150 ease-ios group-active:scale-90"
+                    className="size-6 transition-transform duration-150 ease-ios group-active:scale-[var(--motion-scale-press)]"
                     aria-hidden="true"
                   />
                 </span>
@@ -181,7 +183,7 @@ function TabBar({ pathname }: { pathname: string }) {
           aria-label="Log"
           className="group flex min-w-0 flex-1 touch-manipulation items-center justify-center rounded-xl focus-visible:-outline-offset-2"
         >
-          <span className="flex size-11 items-center justify-center rounded-full bg-label text-inverse transition duration-150 ease-ios group-hover:opacity-90 group-active:scale-90">
+          <span className="flex size-11 items-center justify-center rounded-full bg-label text-inverse transition duration-150 ease-ios group-hover:opacity-90 group-active:scale-[var(--motion-scale-press)]">
             <Plus weight="bold" className="size-5.5" aria-hidden="true" />
           </span>
         </button>
@@ -194,8 +196,18 @@ function Shell({ user, children }: { user: ShellUser; children: ReactNode }) {
   const pathname = usePathname();
   return (
     <>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-label focus:px-4 focus:py-2 focus:text-sub focus:font-semibold focus:text-inverse"
+      >
+        Skip to content
+      </a>
       <Sidebar user={user} pathname={pathname} />
-      <main className="pb-[calc(var(--tabbar-height)+1.5rem)] pt-[env(safe-area-inset-top)] md:pb-12 md:pl-60">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="outline-none pb-[calc(var(--tabbar-height)+1.5rem)] pt-[env(safe-area-inset-top)] md:pb-12 md:pl-60"
+      >
         <div className="mx-auto w-full max-w-[104rem] px-4 pt-5 sm:px-6 md:px-7 md:pt-7 xl:px-8 2xl:px-12">
           {children}
         </div>
@@ -208,7 +220,7 @@ function Shell({ user, children }: { user: ShellUser; children: ReactNode }) {
 
 export function AppShell({ user, children }: { user: ShellUser; children: ReactNode }) {
   return (
-    <DayProvider user={user}>
+    <DayProvider key={user.id} user={user}>
       <LogProvider>
         <Shell user={user}>{children}</Shell>
       </LogProvider>

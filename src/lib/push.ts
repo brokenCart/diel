@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { sendNotification, WebPushError } from "web-push";
 import { db } from "@/db";
 import { pushSubscriptions } from "@/db/schema";
@@ -53,7 +53,11 @@ export async function sendPushToUser(
         const status = err instanceof WebPushError ? err.statusCode : undefined;
         if (status === 404 || status === 410) {
           // The browser dropped this subscription and it will never work again.
-          await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, id));
+          await db
+            .delete(pushSubscriptions)
+            .where(
+              and(eq(pushSubscriptions.id, id), eq(pushSubscriptions.userId, userId))
+            );
         } else {
           console.error("Push failed", status ?? err);
         }

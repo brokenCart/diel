@@ -62,9 +62,15 @@ export function roundOrNull(value: number | null, digits = 0): number | null {
   return Math.round(value * scale) / scale;
 }
 
+const MAX_EPOCH_MS = 8.64e15;
+
 /** Milliseconds for an ISO time or Apple's "2026-12-10 07:30:00 +0530". NaN when invalid. */
 export function parseInstant(value: unknown): number {
-  if (typeof value === "number") return value;
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) return NaN;
+    const ms = value >= 1e9 && value < 1e11 ? value * 1000 : value;
+    return Math.abs(ms) <= MAX_EPOCH_MS ? ms : NaN;
+  }
   if (typeof value !== "string") return NaN;
   const match =
     /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(Z|[+-]\d{2}:?\d{2})?$/i.exec(
@@ -73,7 +79,8 @@ export function parseInstant(value: unknown): number {
   if (!match) return NaN;
   const zone = match[3]?.toUpperCase().replace(/^([+-]\d{2})(\d{2})$/, "$1:$2") ?? "";
   // Without a zone this is local time.
-  return Date.parse(`${match[1]}T${match[2]}${zone}`);
+  const ms = Date.parse(`${match[1]}T${match[2]}${zone}`);
+  return Number.isFinite(ms) && Math.abs(ms) <= MAX_EPOCH_MS ? ms : NaN;
 }
 
 export const MINUTE_MS = 60_000;
@@ -89,11 +96,19 @@ const hourFormats = new Map<string, Intl.DateTimeFormat>();
 export function hourIn(timezone: string, time: number): number {
   let format = hourFormats.get(timezone);
   if (!format) {
-    format = new Intl.DateTimeFormat("en-US", {
-      timeZone: timezone,
-      hour: "numeric",
-      hourCycle: "h23",
-    });
+    try {
+      format = new Intl.DateTimeFormat("en-US", {
+        timeZone: timezone,
+        hour: "numeric",
+        hourCycle: "h23",
+      });
+    } catch {
+      format = new Intl.DateTimeFormat("en-US", {
+        timeZone: "UTC",
+        hour: "numeric",
+        hourCycle: "h23",
+      });
+    }
     hourFormats.set(timezone, format);
   }
   return Number(format.format(time));

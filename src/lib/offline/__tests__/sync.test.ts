@@ -399,4 +399,55 @@ describe("offline editing, secondary entities, and analytics", () => {
       bestReps: 5,
     });
   });
+
+  it("bumps secondary editedAt on in-flight re-edit and pushes templates before workouts", async () => {
+    const template = await saveTemplate(db, {
+      name: "Upper",
+      category: "strength",
+      exercises: [{ exerciseName: "Bench", targetSets: 3, targetReps: 8 }],
+    });
+    const { log } = await saveEntry(db, "exercise", {
+      title: "Upper Session",
+      durationMinutes: 40,
+      templateId: template.id,
+      sets: [{ exerciseName: "Bench", setNumber: 1, reps: 8, weightKg: 60 }],
+    });
+
+    const templateRecord = (await db.templates.get(template.id))!;
+    const exerciseRecord = (await db.exercise.get(log.id))!;
+    const serverAt = new Date(Date.now() + 5000).toISOString();
+    let reEdited = false;
+    const { pushed } = serve({
+      onPush: async (mutation) => {
+        if (mutation.domain === "templates" && !reEdited) {
+          reEdited = true;
+          await saveTemplate(db, {
+            id: template.id,
+            name: "Upper v2",
+            category: "strength",
+            exercises: [{ exerciseName: "Bench", targetSets: 4, targetReps: 6 }],
+          });
+          return {
+            id: mutation.id,
+            status: "applied",
+            record: { ...templateRecord, updatedAt: serverAt, editedAt: serverAt },
+          };
+        }
+        return {
+          id: mutation.id,
+          status: "applied",
+          record: mutation.domain === "exercise" ? exerciseRecord : null,
+        };
+      },
+    });
+
+    await syncDatabase(db);
+    expect(pushed.slice(0, 2).map((m) => m.domain)).toEqual(["templates", "exercise"]);
+    const secondTemplatePush = pushed.find(
+      (m, index) => index >= 2 && m.domain === "templates"
+    );
+    expect(secondTemplatePush).toBeDefined();
+    expect(Date.parse(secondTemplatePush!.editedAt)).toBeGreaterThan(Date.parse(serverAt));
+    expect(await db.exercise.get(log.id)).toBeDefined();
+  });
 });

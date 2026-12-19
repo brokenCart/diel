@@ -45,7 +45,7 @@ function WaterHero({
             {left > 0 ? `${formatVolume(left, unitSystem)} left` : "Goal met"}
           </p>
           {data.streaks.water >= 2 ? (
-            <p className="flex animate-pill-in items-center gap-1 text-sub font-semibold tabular-nums">
+            <p className="flex shrink-0 animate-pill-in items-center gap-1 whitespace-nowrap text-sub font-semibold tabular-nums">
               <Fire weight="fill" className="size-4.5" aria-hidden="true" />
               {data.streaks.water} days
             </p>
@@ -55,7 +55,11 @@ function WaterHero({
           <p className="text-large font-bold sm:text-hero xl:text-[3rem] 2xl:text-hero">
             <Figure
               value={displayVolumeValue(water.effectiveMl, unitSystem)}
-              format={(v) => `${formatNumber(Math.round(v))} ${volumeUnit(unitSystem)}`}
+              format={(v) =>
+                `${formatNumber(
+                  unitSystem === "imperial" ? Math.round(v * 10) / 10 : Math.round(v)
+                )} ${volumeUnit(unitSystem)}`
+              }
             />
           </p>
           <p className="mt-1 text-sub font-medium tabular-nums">
@@ -75,13 +79,23 @@ function Presets({ presets }: { presets: WaterPresetDto[] }) {
   const { openLog } = useLog();
   const { busy, logPreset } = useQuickLog();
   const [editing, setEditing] = useState(false);
+  const [deletingIds, setDeletingIds] = useState<Set<string>>(() => new Set());
   const isEditing = editing && presets.length > 0;
 
   async function removePreset(preset: WaterPresetDto) {
+    if (deletingIds.has(preset.id)) return;
+    if (presets.length <= 1) setEditing(false);
+    setDeletingIds((prev) => new Set(prev).add(preset.id));
     try {
       await deletePreset(preset.id);
     } catch (err) {
       notifyError(messageOf(err, "Could not delete preset"));
+    } finally {
+      setDeletingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(preset.id);
+        return next;
+      });
     }
   }
 
@@ -107,7 +121,7 @@ function Presets({ presets }: { presets: WaterPresetDto[] }) {
           <li key={preset.id}>
             <button
               type="button"
-              disabled={busy}
+              disabled={isEditing ? deletingIds.has(preset.id) : busy}
               onClick={() => (isEditing ? removePreset(preset) : logPreset(preset))}
               aria-label={`${isEditing ? "Delete" : "Log"} ${preset.label}, ${formatVolume(preset.amountMl, unitSystem)}`}
               className={tile}

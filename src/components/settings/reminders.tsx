@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { messageOf, sendJson } from "@/lib/api-client";
 import { formatClock } from "@/lib/health/clock";
-import { REMINDERS } from "@/lib/health/reminders";
+import { isValidTimezone, REMINDERS } from "@/lib/health/reminders";
+import { currentZoneId } from "@/lib/health/timezones";
 import {
   getPushSupport,
   subscribeToPush,
@@ -209,12 +210,13 @@ function ReminderRow({
 }
 
 export function Reminders({ prefs }: { prefs: UserPreferencesDto }) {
-  const { refresh, notify, notifyError } = useDay();
+  const { savePreferences, notify, notifyError } = useDay();
   const [settings, setSettings] = useState<RemindersResponseDto | null>(null);
   const [support, setSupport] = useState<PushSupport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [switching, setSwitching] = useState(false);
+  const requestSeqRef = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
     let active = true;
@@ -224,7 +226,11 @@ export function Reminders({ prefs }: { prefs: UserPreferencesDto }) {
           fetch("/api/reminders", { cache: "no-store" }),
           getPushSupport(),
         ]);
-        if (!res.ok) throw new Error();
+        if (!res.ok) {
+          const body = (await res.json().catch(() => ({}))) as { error?: string };
+          if (active) setError(body.error || "Could not load reminders");
+          return;
+        }
         const body = (await res.json()) as RemindersResponseDto;
         if (!active) return;
         setSettings(body);
@@ -255,10 +261,15 @@ export function Reminders({ prefs }: { prefs: UserPreferencesDto }) {
     notify("Notifications on");
 
     // UTC is the default for new accounts, so it usually means "never set".
-    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (prefs.timezone === "UTC" && timezone && timezone !== "UTC") {
-      await sendJson("/api/preferences", "PATCH", "Could not save timezone", { timezone });
-      await refresh();
+    const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const timezone = detected ? currentZoneId(detected) : "";
+    if (
+      prefs.timezone === "UTC" &&
+      timezone &&
+      timezone !== "UTC" &&
+      isValidTimezone(timezone)
+    ) {
+      await savePreferences({ timezone }).catch(() => undefined);
     }
   }
 
@@ -294,6 +305,14 @@ export function Reminders({ prefs }: { prefs: UserPreferencesDto }) {
             ),
           }
       );
+    const keys = Object.keys(patch) as (keyof ReminderPatch)[];
+    const seqs = new Map<keyof ReminderPatch, number>();
+    for (const key of keys) {
+      const id = `${reminder.slot}:${key}`;
+      const seq = (requestSeqRef.current.get(id) ?? 0) + 1;
+      requestSeqRef.current.set(id, seq);
+      seqs.set(key, seq);
+    }
     update(patch);
     try {
       await sendJson("/api/reminders", "PATCH", "Could not save reminder", {
@@ -301,9 +320,14 @@ export function Reminders({ prefs }: { prefs: UserPreferencesDto }) {
         ...patch,
       });
     } catch (err) {
-      // Only the fields of this change go back. Others may have changed since.
-      const keys = Object.keys(patch) as (keyof ReminderPatch)[];
-      update(Object.fromEntries(keys.map((key) => [key, reminder[key]])));
+      // Only revert fields that have not been overwritten by a newer edit.
+      const revert: ReminderPatch = {};
+      for (const key of keys) {
+        if (requestSeqRef.current.get(`${reminder.slot}:${key}`) === seqs.get(key)) {
+          (revert as Record<string, unknown>)[key] = reminder[key];
+        }
+      }
+      if (Object.keys(revert).length > 0) update(revert);
       notifyError(messageOf(err, "Could not save reminder"));
     }
   }
@@ -332,6 +356,7 @@ export function Reminders({ prefs }: { prefs: UserPreferencesDto }) {
   }
 
   const note = SUPPORT_NOTES[support];
+  const hasEnabled = settings.reminders.some((reminder) => reminder.enabled);
   const timezone = prefs.timezone.replaceAll("_", " ");
 
   return (
@@ -345,11 +370,18 @@ export function Reminders({ prefs }: { prefs: UserPreferencesDto }) {
         {note ? (
           <p className="px-4 py-3 text-sub text-secondary">{note}</p>
         ) : (
-          <SwitchRow
-            label="Notifications on this device"
-            checked={support === "on"}
-            onChange={(next) => void toggleDevice(next)}
-          />
+          <div>
+            <SwitchRow
+              label="Notifications on this device"
+              checked={support === "on"}
+              onChange={(next) => void toggleDevice(next)}
+            />
+            <Collapsible open={support === "off" && hasEnabled}>
+              <p className="px-4 pb-3 text-foot text-secondary">
+                Turn on notifications above to receive these on this device.
+              </p>
+            </Collapsible>
+          </div>
         )}
         {settings.reminders.map((reminder) => (
           <ReminderRow

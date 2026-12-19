@@ -55,16 +55,22 @@ export async function ensureUserPreferences(userId: string) {
 }
 
 export async function ensureWaterPresets(userId: string) {
-  const selectPresets = (executor: Pick<typeof db, "select">) =>
+  const selectActivePresets = (executor: Pick<typeof db, "select">) =>
     executor
       .select()
       .from(waterPresets)
       .where(and(eq(waterPresets.userId, userId), isNull(waterPresets.deletedAt)))
       .orderBy(asc(waterPresets.sortOrder));
 
-  const existing = await selectPresets(db);
-  if (existing.length > 0) {
-    return existing;
+  const hasAnyPreset = (executor: Pick<typeof db, "select">) =>
+    executor
+      .select({ id: waterPresets.id })
+      .from(waterPresets)
+      .where(eq(waterPresets.userId, userId))
+      .limit(1);
+
+  if ((await hasAnyPreset(db)).length > 0) {
+    return selectActivePresets(db);
   }
 
   // A new user's first page load sends several requests at once. The lock makes
@@ -73,8 +79,7 @@ export async function ensureWaterPresets(userId: string) {
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtext(${`water_presets:${userId}`}))`
     );
-    const created = await selectPresets(tx);
-    if (created.length > 0) return created;
+    if ((await hasAnyPreset(tx)).length > 0) return selectActivePresets(tx);
 
     return tx
       .insert(waterPresets)

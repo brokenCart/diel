@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { sleepLogs } from "@/db/schema";
 import {
+  isUniqueViolation,
   parseDateQuery,
   parseJsonBody,
   validationErrorResponse,
@@ -60,28 +61,35 @@ export async function POST(request: Request) {
   const timezone = parsed.data.timezone ?? prefs?.timezone ?? "UTC";
   const sleepDate = getSleepAttributionDate(wakeTime, timezone);
 
-  const [created] = await db
-    .insert(sleepLogs)
-    .values({
-      ...(parsed.data.id ? { id: parsed.data.id } : {}),
-      userId: session.user.id,
-      bedtime,
-      wakeTime,
-      sleepDate,
-      durationMinutes,
-      isNap: parsed.data.isNap,
-      qualityRating: parsed.data.qualityRating,
-      latencyMinutes: parsed.data.latencyMinutes ?? null,
-      wakeUpsCount: parsed.data.wakeUpsCount ?? null,
-      deepMinutes: parsed.data.deepMinutes ?? null,
-      remMinutes: parsed.data.remMinutes ?? null,
-      lightMinutes: parsed.data.lightMinutes ?? null,
-      awakeMinutes: parsed.data.awakeMinutes ?? null,
-      tags: parsed.data.tags,
-      notes: parsed.data.notes ?? null,
-      source: "manual",
-    })
-    .returning();
+  try {
+    const [created] = await db
+      .insert(sleepLogs)
+      .values({
+        ...(parsed.data.id ? { id: parsed.data.id } : {}),
+        userId: session.user.id,
+        bedtime,
+        wakeTime,
+        sleepDate,
+        durationMinutes,
+        isNap: parsed.data.isNap,
+        qualityRating: parsed.data.qualityRating,
+        latencyMinutes: parsed.data.latencyMinutes ?? null,
+        wakeUpsCount: parsed.data.wakeUpsCount ?? null,
+        deepMinutes: parsed.data.deepMinutes ?? null,
+        remMinutes: parsed.data.remMinutes ?? null,
+        lightMinutes: parsed.data.lightMinutes ?? null,
+        awakeMinutes: parsed.data.awakeMinutes ?? null,
+        tags: parsed.data.tags,
+        notes: parsed.data.notes ?? null,
+        source: "manual",
+      })
+      .returning();
 
-  return NextResponse.json({ log: created }, { status: 201 });
+    return NextResponse.json({ log: created }, { status: 201 });
+  } catch (err) {
+    if (isUniqueViolation(err)) {
+      return NextResponse.json({ error: "Entry ID already exists" }, { status: 409 });
+    }
+    throw err;
+  }
 }

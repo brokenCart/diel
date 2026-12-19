@@ -6,8 +6,20 @@ export function isValidDateStr(value: string): boolean {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
 }
 
+export const MIN_TZ_OFFSET_MINUTES = -840;
+export const MAX_TZ_OFFSET_MINUTES = 840;
+
+export function clampTzOffset(tzOffsetMinutes: number): number {
+  if (!Number.isFinite(tzOffsetMinutes)) return 0;
+  return Math.max(
+    MIN_TZ_OFFSET_MINUTES,
+    Math.min(MAX_TZ_OFFSET_MINUTES, Math.trunc(tzOffsetMinutes))
+  );
+}
+
 export function getTodayDateStr(tzOffsetMinutes = 0): string {
-  const now = new Date(Date.now() - tzOffsetMinutes * 60000);
+  const safeOffset = clampTzOffset(tzOffsetMinutes);
+  const now = new Date(Date.now() - safeOffset * 60000);
   return now.toISOString().slice(0, 10);
 }
 
@@ -26,7 +38,7 @@ export function getUtcDayBounds(
   dateStr: string,
   tzOffsetMinutes = 0
 ): { start: Date; end: Date } {
-  const safeOffset = Number.isFinite(tzOffsetMinutes) ? tzOffsetMinutes : 0;
+  const safeOffset = clampTzOffset(tzOffsetMinutes);
   const midnightUtcMs = Date.parse(`${dateStr}T00:00:00.000Z`);
   const startMs = midnightUtcMs + safeOffset * 60000;
   const endMs = startMs + 24 * 60 * 60 * 1000;
@@ -40,7 +52,8 @@ export function getLocalDateStrFromTimestamp(
   timestamp: Date,
   tzOffsetMinutes = 0
 ): string {
-  const shifted = new Date(timestamp.getTime() - tzOffsetMinutes * 60000);
+  const safeOffset = clampTzOffset(tzOffsetMinutes);
+  const shifted = new Date(timestamp.getTime() - safeOffset * 60000);
   return shifted.toISOString().slice(0, 10);
 }
 

@@ -3,11 +3,13 @@ import {
   createExerciseLibrarySchema,
   createExerciseLogSchema,
   createWorkoutTemplateSchema,
+  updateExerciseLogSchema,
   updateWorkoutTemplateSchema,
 } from "@/lib/validators/exercise";
 import {
   createFoodLogSchema,
   nutritionSearchQuerySchema,
+  updateFoodLogSchema,
 } from "@/lib/validators/food";
 import { updatePreferencesSchema } from "@/lib/validators/preferences";
 import {
@@ -307,5 +309,63 @@ describe("Zod domain validators", () => {
     expect(importBatchSchema.safeParse(batch(MAX_IMPORT_BATCH)).success).toBe(true);
     expect(importBatchSchema.safeParse(batch(MAX_IMPORT_BATCH + 1)).success).toBe(false);
     expect(importBatchSchema.safeParse(batch(0)).success).toBe(false);
+  });
+
+  it("strips server-managed fields and enforces sleep, exercise, and timezone guards", () => {
+    const templateParsed = updateWorkoutTemplateSchema.parse({
+      id: "550e8400-e29b-41d4-a716-446655440000",
+      name: "Updated Push",
+    });
+    expect("id" in templateParsed).toBe(false);
+
+    const foodParsed = updateFoodLogSchema.parse({ name: "Eggs", source: "ai" });
+    expect("source" in foodParsed).toBe(false);
+
+    expect(
+      createExerciseLogSchema.safeParse({
+        title: "Run",
+        durationMinutes: 30,
+        startedAt: "2026-12-18T10:00:00.000Z",
+        endedAt: "2026-12-18T09:30:00.000Z",
+      }).success
+    ).toBe(false);
+    expect(
+      updateExerciseLogSchema.safeParse({
+        startedAt: "2026-12-18T10:00:00.000Z",
+        endedAt: "2026-12-18T09:30:00.000Z",
+      }).success
+    ).toBe(false);
+
+    expect(
+      createSleepLogSchema.safeParse({
+        bedtime: "2026-12-17T00:00:00.000Z",
+        wakeTime: "2026-12-18T01:00:00.000Z",
+      }).success
+    ).toBe(false);
+    expect(
+      createSleepLogSchema.safeParse({
+        bedtime: "2026-12-17T23:00:00.000Z",
+        wakeTime: "2026-12-18T07:00:00.000Z",
+        latencyMinutes: 500,
+      }).success
+    ).toBe(false);
+    expect(
+      createSleepLogSchema.safeParse({
+        bedtime: "2026-12-17T23:00:00.000Z",
+        wakeTime: "2026-12-18T07:00:00.000Z",
+        deepMinutes: 200,
+        remMinutes: 200,
+        lightMinutes: 200,
+      }).success
+    ).toBe(false);
+    expect(
+      createSleepLogSchema.safeParse({
+        bedtime: "2026-12-17T23:00:00.000Z",
+        wakeTime: "2026-12-18T07:00:00.000Z",
+        timezone: "Mars/Olympus",
+      }).success
+    ).toBe(false);
+    expect(updatePreferencesSchema.safeParse({ timezone: "Mars/Olympus" }).success).toBe(false);
+    expect(updatePreferencesSchema.safeParse({ timezone: "Asia/Kolkata" }).success).toBe(true);
   });
 });

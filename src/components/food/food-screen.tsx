@@ -93,12 +93,23 @@ function Favorites({ favorites }: { favorites: FavoriteMealDto[] }) {
   const { deleteFavorite, notifyError } = useDay();
   const { busy, logFavorite } = useQuickLog();
   const [editing, setEditing] = useState(false);
+  const [deletingIds, setDeletingIds] = useState<Set<string>>(() => new Set());
+  const isEditing = editing && favorites.length > 0;
 
   async function removeFavorite(meal: FavoriteMealDto) {
+    if (deletingIds.has(meal.id)) return;
+    if (favorites.length <= 1) setEditing(false);
+    setDeletingIds((prev) => new Set(prev).add(meal.id));
     try {
       await deleteFavorite(meal.id);
     } catch (err) {
       notifyError(messageOf(err, "Could not remove favorite"));
+    } finally {
+      setDeletingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(meal.id);
+        return next;
+      });
     }
   }
 
@@ -111,7 +122,7 @@ function Favorites({ favorites }: { favorites: FavoriteMealDto[] }) {
           onClick={() => setEditing((v) => !v)}
           className="-mr-2 rounded-full px-3 py-1.5 text-sub font-semibold text-secondary transition duration-150 ease-ios hover:text-label active:scale-95"
         >
-          {editing ? "Done" : "Edit"}
+          {isEditing ? "Done" : "Edit"}
         </button>
       </div>
       <ul className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto scroll-px-4 px-4 sm:mx-0 sm:px-0 xl:grid xl:grid-cols-2 xl:overflow-visible">
@@ -119,26 +130,26 @@ function Favorites({ favorites }: { favorites: FavoriteMealDto[] }) {
           <li key={meal.id} className="w-44 shrink-0 snap-start xl:w-auto xl:min-w-0">
             <button
               type="button"
-              disabled={busy}
-              onClick={() => (editing ? removeFavorite(meal) : logFavorite(meal))}
-              aria-label={`${editing ? "Remove" : "Log"} ${meal.name}, ${formatNumber(meal.calories)} kcal`}
+              disabled={isEditing ? deletingIds.has(meal.id) : busy}
+              onClick={() => (isEditing ? removeFavorite(meal) : logFavorite(meal))}
+              aria-label={`${isEditing ? "Remove" : "Log"} ${meal.name}, ${formatNumber(meal.calories)} kcal`}
               className="card-interactive group flex h-full w-full flex-col justify-between gap-4 rounded-card bg-surface p-4 max-[359px]:p-3 text-left hover:opacity-95 active:scale-[var(--motion-scale-press)]"
             >
               <span className="flex w-full items-start justify-between">
                 <IconTile
                   domain="food"
                   icon={MEAL_ICONS[meal.mealType]}
-                  className="transition-transform duration-200 ease-ios group-hover:scale-105"
+                  className="transition-transform duration-200 ease-ios group-hover:scale-105 motion-reduce:group-hover:scale-100"
                 />
                 <span
                   aria-hidden="true"
                   className={
-                    editing
+                    isEditing
                       ? "flex size-7 items-center justify-center rounded-full bg-red-500 text-white transition duration-200 ease-ios"
                       : "flex size-7 items-center justify-center rounded-full bg-fill transition duration-200 ease-ios"
                   }
                 >
-                  {editing ? (
+                  {isEditing ? (
                     <Minus weight="bold" className="size-3.5" />
                   ) : (
                     <Plus weight="bold" className="size-3.5" />

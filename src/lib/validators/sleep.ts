@@ -1,4 +1,26 @@
 import { z } from "zod";
+import { isValidTimezone } from "@/lib/health/reminders";
+
+export const MAX_SLEEP_MINUTES = 1440;
+
+function sleepDurationMinutes(bedtime?: string, wakeTime?: string): number | null {
+  if (!bedtime || !wakeTime) return null;
+  return Math.round((new Date(wakeTime).getTime() - new Date(bedtime).getTime()) / 60000);
+}
+
+function sleepStageTotal(data: {
+  deepMinutes?: number | null;
+  remMinutes?: number | null;
+  lightMinutes?: number | null;
+  awakeMinutes?: number | null;
+}): number {
+  return (
+    (data.deepMinutes ?? 0) +
+    (data.remMinutes ?? 0) +
+    (data.lightMinutes ?? 0) +
+    (data.awakeMinutes ?? 0)
+  );
+}
 
 export const createSleepLogSchema = z
   .object({
@@ -15,11 +37,46 @@ export const createSleepLogSchema = z
     awakeMinutes: z.number().int().min(0).max(1440).optional().nullable(),
     tags: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
     notes: z.string().max(1000).optional().nullable(),
-    timezone: z.string().max(80).optional(),
+    timezone: z
+      .string()
+      .trim()
+      .min(1)
+      .max(80)
+      .refine(isValidTimezone, "Invalid timezone")
+      .optional(),
   })
-  .refine((data) => new Date(data.wakeTime) > new Date(data.bedtime), {
-    message: "Wake time must be after bedtime",
-    path: ["wakeTime"],
+  .superRefine((data, ctx) => {
+    const duration = sleepDurationMinutes(data.bedtime, data.wakeTime);
+    if (duration === null || new Date(data.wakeTime) <= new Date(data.bedtime)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Wake time must be after bedtime",
+        path: ["wakeTime"],
+      });
+      return;
+    }
+    if (duration < 1 || duration > MAX_SLEEP_MINUTES) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Sleep duration must be 24 hours or less",
+        path: ["wakeTime"],
+      });
+      return;
+    }
+    if (data.latencyMinutes != null && data.latencyMinutes > duration) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Fall-asleep time cannot exceed sleep duration",
+        path: ["latencyMinutes"],
+      });
+    }
+    if (sleepStageTotal(data) > duration) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Sleep stages cannot exceed total duration",
+        path: ["deepMinutes"],
+      });
+    }
   });
 
 export const updateSleepLogSchema = z
@@ -36,17 +93,45 @@ export const updateSleepLogSchema = z
     awakeMinutes: z.number().int().min(0).max(1440).optional().nullable(),
     tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
     notes: z.string().max(1000).optional().nullable(),
-    timezone: z.string().max(80).optional(),
+    timezone: z
+      .string()
+      .trim()
+      .min(1)
+      .max(80)
+      .refine(isValidTimezone, "Invalid timezone")
+      .optional(),
   })
-  .refine(
-    (data) => {
-      if (data.bedtime && data.wakeTime) {
-        return new Date(data.wakeTime) > new Date(data.bedtime);
-      }
-      return true;
-    },
-    {
-      message: "Wake time must be after bedtime",
-      path: ["wakeTime"],
+  .superRefine((data, ctx) => {
+    const duration = sleepDurationMinutes(data.bedtime, data.wakeTime);
+    if (duration === null) return;
+    if (new Date(data.wakeTime!) <= new Date(data.bedtime!)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Wake time must be after bedtime",
+        path: ["wakeTime"],
+      });
+      return;
     }
-  );
+    if (duration < 1 || duration > MAX_SLEEP_MINUTES) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Sleep duration must be 24 hours or less",
+        path: ["wakeTime"],
+      });
+      return;
+    }
+    if (data.latencyMinutes != null && data.latencyMinutes > duration) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Fall-asleep time cannot exceed sleep duration",
+        path: ["latencyMinutes"],
+      });
+    }
+    if (sleepStageTotal(data) > duration) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Sleep stages cannot exceed total duration",
+        path: ["deepMinutes"],
+      });
+    }
+  });

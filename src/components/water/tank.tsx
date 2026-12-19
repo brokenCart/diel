@@ -53,7 +53,7 @@ export function Tank({
         <div
           key="goal-sheen"
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 -left-1/3 -z-10 w-1/2 animate-goal-sheen bg-linear-to-r from-transparent via-white/30 to-transparent"
+          className="pointer-events-none absolute inset-y-0 -left-1/3 -z-10 w-1/2 animate-goal-sheen bg-linear-to-r from-transparent via-white/30 to-transparent opacity-0 motion-reduce:hidden"
         />
       ) : null}
       {children}

@@ -40,6 +40,7 @@ function Wheel({
   const ref = useRef<HTMLDivElement>(null);
   const byUser = useRef(false);
   const touching = useRef(false);
+  const settleTimerRef = useRef(0);
   const typed = useRef({ text: "", at: 0 });
   const [centered, setCentered] = useState(index);
   const rows = loop ? [...items, ...items, ...items] : items;
@@ -54,21 +55,33 @@ function Wheel({
 
   useEffect(() => {
     const el = ref.current!;
-    const row = Math.round(el.scrollTop / ROW_PX);
-    let delta = index - (((row % count) + count) % count);
-    if (delta === 0) return;
+    let row = Math.round(el.scrollTop / ROW_PX);
+    if (loop && Math.floor(row / count) !== 1) {
+      row = count + wrap(row);
+      el.scrollTop = row * ROW_PX;
+    }
+    let delta = index - wrap(row);
+    if (delta === 0) {
+      setCentered(index);
+      return;
+    }
     if (loop && Math.abs(delta) > count / 2) delta -= Math.sign(delta) * count;
+    const targetRow = loop
+      ? Math.max(0, Math.min(rows.length - 1, row + delta))
+      : Math.max(0, Math.min(count - 1, index));
     byUser.current = false;
+    setCentered(index);
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollTo({ top: (row + delta) * ROW_PX, behavior: still ? "auto" : "smooth" });
-  }, [index, count, loop]);
+    el.scrollTo({ top: targetRow * ROW_PX, behavior: still ? "auto" : "smooth" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, count, loop, rows.length]);
 
   const track = useEffectEvent(() => {
     const el = ref.current;
     if (el) setCentered(wrap(Math.round(el.scrollTop / ROW_PX)));
   });
 
-  const settle = useEffectEvent(() => {
+  const settleNow = () => {
     const el = ref.current;
     // The panel can close while the wheel is still moving.
     if (!el) return;
@@ -78,14 +91,18 @@ function Wheel({
       el.scrollTop = (count + wrap(row)) * ROW_PX;
     }
     if (byUser.current && wrap(row) !== index) onChange(wrap(row));
-  });
+  };
+
+  const settle = useEffectEvent(settleNow);
 
   useEffect(() => {
     const el = ref.current!;
-    let timer = 0;
     const wait = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => (touching.current ? wait() : settle()), SETTLE_MS);
+      window.clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = window.setTimeout(
+        () => (touching.current ? wait() : settle()),
+        SETTLE_MS
+      );
     };
     const handleScroll = () => {
       track();
@@ -93,7 +110,11 @@ function Wheel({
     };
     el.addEventListener("scroll", handleScroll, { passive: true });
     return () => {
-      window.clearTimeout(timer);
+      if (settleTimerRef.current) {
+        window.clearTimeout(settleTimerRef.current);
+        settleTimerRef.current = 0;
+        settle();
+      }
       el.removeEventListener("scroll", handleScroll);
     };
   }, []);
@@ -127,23 +148,32 @@ function Wheel({
 
   function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const numeric = /\d/.test(items[0]);
     const steps: Record<string, number> = {
-      ArrowUp: 1,
-      ArrowDown: -1,
-      PageUp: 10,
-      PageDown: -10,
+      ArrowUp: numeric ? 1 : -1,
+      ArrowDown: numeric ? -1 : 1,
+      PageUp: numeric ? 10 : -1,
+      PageDown: numeric ? -10 : 1,
     };
     const step = steps[e.key];
     if (step !== undefined) {
       e.preventDefault();
       const next = index + step;
       onChange(loop ? wrap(next) : Math.max(0, Math.min(count - 1, next)));
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      onChange(0);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      onChange(count - 1);
     } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault();
       const cell = e.currentTarget.parentElement;
       const sibling =
         e.key === "ArrowLeft" ? cell?.previousElementSibling : cell?.nextElementSibling;
       sibling?.querySelector<HTMLElement>('[role="spinbutton"]')?.focus();
+    } else if (e.key === " ") {
+      e.preventDefault();
     } else if (e.key.length === 1) {
       type(e.key, e.timeStamp, e.currentTarget);
     }
@@ -161,6 +191,13 @@ function Wheel({
         aria-valuenow={index}
         aria-valuetext={items[index]}
         onKeyDown={handleKeyDown}
+        onBlur={() => {
+          if (settleTimerRef.current) {
+            window.clearTimeout(settleTimerRef.current);
+            settleTimerRef.current = 0;
+            settleNow();
+          }
+        }}
         onWheel={() => {
           byUser.current = true;
         }}
@@ -171,8 +208,8 @@ function Wheel({
           byUser.current = true;
           touching.current = true;
         }}
-        onTouchEnd={() => {
-          touching.current = false;
+        onTouchEnd={(e) => {
+          if (e.touches.length === 0) touching.current = false;
         }}
         onTouchCancel={() => {
           touching.current = false;
@@ -183,7 +220,27 @@ function Wheel({
           <div
             key={row}
             aria-hidden="true"
-            onClick={() => onChange(row % count)}
+            onClick={() => {
+              const target = row % count;
+              byUser.current = false;
+              if (settleTimerRef.current) {
+                window.clearTimeout(settleTimerRef.current);
+                settleTimerRef.current = 0;
+              }
+              const el = ref.current;
+              if (el) {
+                const still = window.matchMedia(
+                  "(prefers-reduced-motion: reduce)"
+                ).matches;
+                const centerRow = (loop ? count : 0) + target;
+                el.scrollTo({
+                  top: centerRow * ROW_PX,
+                  behavior: still ? "auto" : "smooth",
+                });
+              }
+              setCentered(target);
+              if (target !== index) onChange(target);
+            }}
             className={cn(
               "flex h-9 cursor-pointer snap-center items-center justify-center text-title tabular-nums transition-colors duration-150",
               row % count === centered ? "font-semibold text-label" : "font-medium text-secondary"
@@ -195,7 +252,7 @@ function Wheel({
       </div>
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0.5 top-1/2 h-9 -translate-y-1/2 rounded-xl outline-sky-500 peer-focus-visible:outline-2"
+        className="pointer-events-none absolute inset-x-0.5 top-1/2 h-9 -translate-y-1/2 rounded-xl outline-water peer-focus-visible:outline-2"
       />
     </div>
   );

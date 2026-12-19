@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  displayWeightValue,
   flOzToMl,
   formatDistance,
   formatDuration,
@@ -47,6 +48,10 @@ describe("units conversions and formatting", () => {
     expect(formatNumber(12500)).toBe("12,500");
     expect(formatVolume(2500, "metric")).toBe("2,500 ml");
     expect(formatVolume(30000, "imperial")).toBe("1,014.4 fl oz");
+    expect(formatWeight(1250, "metric")).toBe("1,250 kg");
+    expect(formatWeight(1000, "imperial")).toBe("2,204.6 lb");
+    expect(displayWeightValue(62.25, "metric")).toBe(62.25);
+    expect(displayWeightValue(62.5, "metric")).toBe(62.5);
   });
 
   it("formats duration cleanly", () => {

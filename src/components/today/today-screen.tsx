@@ -36,13 +36,17 @@ function DayRings({ data }: { data: DashboardResponseDto }) {
   const { unitSystem } = useDay();
   const { water, food, exercise, sleep } = data.summary;
 
+  const formatVolValue = (v: number) =>
+    formatNumber(
+      unitSystem === "imperial" ? Math.round(v * 10) / 10 : Math.round(v)
+    );
   const figures: Record<
     Domain,
     { value: number; goal: string; format: (v: number) => string; ratio: number }
   > = {
     water: {
       value: displayVolumeValue(water.effectiveMl, unitSystem),
-      format: (v) => formatNumber(Math.round(v)),
+      format: formatVolValue,
       goal: formatVolume(water.effectiveGoalMl, unitSystem),
       ratio: ratioOf(water.effectiveMl, water.effectiveGoalMl),
     },
@@ -69,7 +73,7 @@ function DayRings({ data }: { data: DashboardResponseDto }) {
   return (
     <section
       aria-label="Progress"
-      className="grid grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)] items-center gap-5 rounded-card bg-surface p-5 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-8 sm:p-7 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8 xl:grid-cols-[10rem_minmax(0,1fr)] xl:gap-8 xl:p-6 2xl:grid-cols-[11rem_minmax(0,1fr)] 2xl:gap-10 2xl:px-8 max-[359px]:grid-cols-1 max-[359px]:justify-items-center"
+      className="grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] items-center gap-4 rounded-card bg-surface p-5 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-8 sm:p-7 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8 xl:grid-cols-[10rem_minmax(0,1fr)] xl:gap-8 xl:p-6 2xl:grid-cols-[11rem_minmax(0,1fr)] 2xl:gap-10 2xl:px-8 max-[359px]:grid-cols-1 max-[359px]:justify-items-center"
     >
       <Rings
         size={200}
@@ -96,7 +100,7 @@ function DayRings({ data }: { data: DashboardResponseDto }) {
                 <span className="block text-foot font-semibold sm:text-sub">
                   {DOMAINS[domain].label}
                 </span>
-                <span className="block whitespace-nowrap xl:whitespace-normal">
+                <span className="block">
                   <span
                     className={cn(
                       "text-title font-bold sm:text-figure 2xl:text-large xl:whitespace-nowrap",
@@ -105,8 +109,9 @@ function DayRings({ data }: { data: DashboardResponseDto }) {
                   >
                     <Figure value={figure.value} format={figure.format} />
                   </span>
-                  <span className="text-foot font-medium tabular-nums text-secondary sm:text-sub xl:mt-0.5 xl:block xl:whitespace-nowrap xl:text-foot">
-                    {" / "}
+                  <span className="block text-foot font-medium tabular-nums text-secondary sm:inline sm:text-sub xl:mt-0.5 xl:block xl:whitespace-nowrap xl:text-foot">
+                    <span className="hidden sm:inline xl:hidden">{" / "}</span>
+                    <span className="sm:hidden xl:inline">/ </span>
                     {figure.goal}
                   </span>
                 </span>
@@ -133,7 +138,12 @@ function TileLink({
     <h2 className={cn("text-headline font-semibold", className)}>
       <Link
         href={DOMAINS[domain].href}
-        className="group flex items-center justify-between gap-2 outline-none after:absolute after:inset-0 after:rounded-card focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-sky-500"
+        className={cn(
+          "group flex items-center justify-between gap-2 outline-none after:absolute after:inset-0 after:rounded-card focus-visible:after:outline-2 focus-visible:after:-outline-offset-2",
+          domain === "water"
+            ? "focus-visible:after:outline-sky-950 dark:focus-visible:after:outline-white"
+            : "focus-visible:after:outline-water"
+        )}
       >
         {children ?? DOMAINS[domain].label}
         <CaretRight
@@ -217,7 +227,11 @@ function WaterTile({ data }: { data: DashboardResponseDto }) {
         <p className="mt-2 text-figure font-bold">
           <Figure
             value={displayVolumeValue(water.effectiveMl, unitSystem)}
-            format={(v) => formatNumber(Math.round(v))}
+            format={(v) =>
+              formatNumber(
+                unitSystem === "imperial" ? Math.round(v * 10) / 10 : Math.round(v)
+              )
+            }
           />
         </p>
         <p className="text-foot font-medium tabular-nums">
@@ -231,11 +245,13 @@ function WaterTile({ data }: { data: DashboardResponseDto }) {
               disabled={busy}
               onClick={() => logPreset(preset)}
               aria-label={`Log ${preset.label}, ${formatVolume(preset.amountMl, unitSystem)}`}
-              className="relative z-10 flex h-10 items-center justify-center gap-1.5 rounded-full bg-white text-sub font-semibold tabular-nums text-sky-950 transition duration-150 ease-ios hover:opacity-90 active:scale-[var(--motion-scale-press)] disabled:opacity-50"
+              className="relative z-10 flex h-10 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-white px-2.5 text-sub font-semibold tabular-nums text-sky-950 transition duration-150 ease-ios hover:opacity-90 focus-visible:outline-sky-950 dark:focus-visible:outline-white active:scale-[var(--motion-scale-press)] disabled:opacity-50"
             >
-              <Plus weight="bold" className="size-3.5" aria-hidden="true" />
-              {formatNumber(displayVolumeValue(preset.amountMl, unitSystem))}{" "}
-              {volumeUnit(unitSystem)}
+              <Plus weight="bold" className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 truncate">
+                {formatNumber(displayVolumeValue(preset.amountMl, unitSystem))}{" "}
+                {volumeUnit(unitSystem)}
+              </span>
             </button>
           ))}
         </div>
@@ -300,21 +316,21 @@ function ExerciseTile({ data }: { data: DashboardResponseDto }) {
         <TileLink domain="exercise" />
         <div className="grid flex-1 grid-cols-[auto_minmax(0,1fr)] gap-6 sm:gap-10">
           <dl className="flex flex-col justify-between gap-3">
-            <div>
-              <dd className="text-figure font-bold text-exercise">
-                <Figure value={exercise.totalMinutes} format={formatDuration} />
-              </dd>
+            <div className="flex flex-col-reverse">
               <dt className="text-foot font-medium text-secondary">
                 {exercise.totalCaloriesBurned > 0
                   ? `${formatNumber(exercise.totalCaloriesBurned)} kcal burned`
                   : "Active time"}
               </dt>
+              <dd className="text-figure font-bold text-exercise">
+                <Figure value={exercise.totalMinutes} format={formatDuration} />
+              </dd>
             </div>
-            <div>
+            <div className="flex flex-col-reverse">
+              <dt className="text-foot font-medium text-secondary">This week</dt>
               <dd className="text-title font-bold tabular-nums">
                 {withSmallUnits(formatDuration(weekMinutes))}
               </dd>
-              <dt className="text-foot font-medium text-secondary">This week</dt>
             </div>
           </dl>
           <div aria-hidden="true" className="flex min-h-28 flex-col gap-2">

@@ -21,7 +21,7 @@ export function Screen({
   domain?: Domain;
   children: (data: DashboardResponseDto) => ReactNode;
 }) {
-  const { data, error, refresh, switching } = useDay();
+  const { data, error, refresh, switching, sync } = useDay();
   const [hadSkeleton] = useState(() => !data);
   const content = data ? (
     <div
@@ -34,16 +34,33 @@ export function Screen({
       {children(data)}
     </div>
   ) : null;
+  const signedOut = !data && sync.status === "signed-out";
 
   return (
     <PageTransition>
       <div className="space-y-5">
         <ScreenHeader
           title={title}
-          strip={!error ? <WeekStrip domain={domain} /> : undefined}
+          strip={data ? <WeekStrip domain={domain} /> : undefined}
         />
         {data ? <SyncBanner /> : null}
-        {error ? <ErrorNote onRetry={refresh}>{error}</ErrorNote> : null}
+        {error ? (
+          <ErrorNote
+            onRetry={signedOut ? undefined : refresh}
+            action={
+              signedOut ? (
+                <a
+                  href="/login"
+                  className="inline-flex h-9 shrink-0 items-center justify-center rounded-full bg-destructive px-4 text-sub font-semibold text-inverse transition duration-150 ease-ios hover:opacity-90 active:scale-[var(--motion-scale-press)]"
+                >
+                  Sign in
+                </a>
+              ) : undefined
+            }
+          >
+            {error}
+          </ErrorNote>
+        ) : null}
         {content ? (
           hadSkeleton ? <Reveal>{content}</Reveal> : content
         ) : error ? null : (

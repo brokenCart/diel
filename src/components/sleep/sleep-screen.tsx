@@ -53,7 +53,7 @@ function SleepHero({ data }: { data: DashboardResponseDto }) {
             </p>
           </div>
           {data.streaks.sleep >= 2 ? (
-            <p className="flex animate-pill-in items-center gap-1 text-sub font-semibold tabular-nums">
+            <p className="flex shrink-0 animate-pill-in items-center gap-1 whitespace-nowrap text-sub font-semibold tabular-nums">
               <Fire weight="fill" className="size-4.5" aria-hidden="true" />
               {data.streaks.sleep} days
             </p>
@@ -105,7 +105,7 @@ function SessionDetail({ log }: { log: SleepLogDto }) {
         <Stars rating={log.qualityRating} className="text-sleep" />
       )}
       {facts.length > 0 ? (
-        <p className="text-foot text-secondary">{facts.join(" · ")}</p>
+        <p className="break-words text-foot text-secondary">{facts.join(" · ")}</p>
       ) : null}
       {log.tags.length > 0 ? (
         <ul className="flex flex-wrap gap-1.5">

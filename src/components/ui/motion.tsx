@@ -52,15 +52,18 @@ export function Collapsible({
   const [prevOpen, setPrevOpen] = useState(open);
   const [exiting, setExiting] = useState(false);
   const [expanded, setExpanded] = useState(open);
+  const [settled, setSettled] = useState(open);
 
   if (open !== prevOpen) {
     setPrevOpen(open);
     if (open) {
       setExiting(false);
       setExpanded(false);
+      setSettled(false);
     } else {
       setExiting(true);
       setExpanded(false);
+      setSettled(false);
     }
   }
 
@@ -80,6 +83,12 @@ export function Collapsible({
   }, [open]);
 
   useEffect(() => {
+    if (!open || !expanded || settled) return;
+    const timer = window.setTimeout(() => setSettled(true), 350);
+    return () => window.clearTimeout(timer);
+  }, [open, expanded, settled]);
+
+  useEffect(() => {
     if (!exiting) return;
     const timer = window.setTimeout(() => {
       setExiting(false);
@@ -94,9 +103,25 @@ export function Collapsible({
       data-state={open && expanded ? "open" : "closed"}
       aria-hidden={!open || undefined}
       inert={!open ? true : undefined}
+      onTransitionEnd={(e) => {
+        if (
+          e.target === e.currentTarget &&
+          open &&
+          expanded &&
+          (e.propertyName === "grid-template-rows" || e.propertyName === "opacity")
+        ) {
+          setSettled(true);
+        }
+      }}
       className={cn("collapsible", className)}
     >
-      <div className={cn("min-h-0 overflow-hidden", contentClassName)}>
+      <div
+        className={cn(
+          "min-h-0",
+          open && settled ? "overflow-visible" : "overflow-hidden",
+          contentClassName
+        )}
+      >
         {children}
       </div>
     </div>
@@ -181,7 +206,7 @@ export function SlidingIndicator({
     <span
       aria-hidden="true"
       className={cn(
-        "pointer-events-none absolute transition-[transform,scale,opacity] duration-[var(--duration-flow)] ease-ios",
+        "pointer-events-none absolute transition-[transform,scale,opacity] duration-[var(--duration-flow)] ease-ios motion-reduce:transition-none",
         insetClassName,
         visible ? "opacity-100 scale-100" : "opacity-0 scale-95",
         className

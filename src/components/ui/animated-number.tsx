@@ -21,7 +21,7 @@ export function AnimatedNumber({
     const instant = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const startedAt = performance.now();
     let frame = requestAnimationFrame(function step(now) {
-      const t = instant ? 1 : Math.min(1, (now - startedAt) / DURATION_MS);
+      const t = instant ? 1 : Math.max(0, Math.min(1, (now - startedAt) / DURATION_MS));
       const eased = 1 - Math.pow(1 - t, 4);
       const next = t === 1 ? value : from + (value - from) * eased;
       shownRef.current = next;

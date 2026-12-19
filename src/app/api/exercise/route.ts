@@ -3,11 +3,12 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { exerciseLogs, workoutSets, workoutTemplates } from "@/db/schema";
 import {
+  isUniqueViolation,
   parseDateQuery,
   parseJsonBody,
   validationErrorResponse,
 } from "@/lib/api-utils";
-import { selectWorkingSets } from "@/lib/exercise-service";
+import { recomputeExercisePrs, selectWorkingSets } from "@/lib/exercise-service";
 import { detectPersonalRecords } from "@/lib/health/workouts";
 import { requireApiSession } from "@/lib/session";
 import { createExerciseLogSchema } from "@/lib/validators/exercise";
@@ -105,61 +106,96 @@ export async function POST(request: Request) {
     }
   }
 
-  let prFlags: boolean[] = [];
+  let result: typeof exerciseLogs.$inferSelect & {
+    sets: (typeof workoutSets.$inferSelect)[];
+  };
   let prCount = 0;
 
-  if (sets && sets.length > 0) {
-    const historicalSets = await selectWorkingSets(session.user.id);
+  try {
+    const txOut = await db.transaction(async (tx) => {
+      const now = new Date();
+      let prFlags: boolean[] = [];
+      let detectedCount = 0;
 
-    const detected = detectPersonalRecords(sets, historicalSets);
-    prFlags = detected.flags;
-    prCount = detected.prCount;
-  }
+      if (sets && sets.length > 0) {
+        const historicalSets = await selectWorkingSets(session.user.id, {
+          executor: tx,
+        });
+        const detected = detectPersonalRecords(sets, historicalSets);
+        prFlags = detected.flags;
+        detectedCount = detected.prCount;
+      }
 
-  const result = await db.transaction(async (tx) => {
-    const [createdLog] = await tx
-      .insert(exerciseLogs)
-      .values({
-        ...(id ? { id } : {}),
-        userId: session.user.id,
-        title: rest.title,
-        category: rest.category,
-        activityType: rest.activityType,
-        durationMinutes: rest.durationMinutes,
-        intensity: rest.intensity,
-        caloriesBurned: rest.caloriesBurned ?? null,
-        distanceMeters: rest.distanceMeters ?? null,
-        startedAt: startDate,
-        endedAt: endDate,
-        templateId: templateId ?? null,
-        notes: rest.notes ?? null,
-        source: "manual",
-      })
-      .returning();
-
-    let createdSets: (typeof workoutSets.$inferSelect)[] = [];
-    if (sets && sets.length > 0) {
-      createdSets = await tx
-        .insert(workoutSets)
-        .values(
-          sets.map((s, index) => ({
-            exerciseLogId: createdLog.id,
-            userId: session.user.id,
-            exerciseName: s.exerciseName,
-            setNumber: s.setNumber,
-            reps: s.reps,
-            weightKg: s.weightKg,
-            rpe: s.rpe ?? null,
-            isWarmup: s.isWarmup,
-            isPr: prFlags[index] ?? false,
-            restSeconds: s.restSeconds ?? null,
-          }))
-        )
+      const [createdLog] = await tx
+        .insert(exerciseLogs)
+        .values({
+          ...(id ? { id } : {}),
+          userId: session.user.id,
+          title: rest.title,
+          category: rest.category,
+          activityType: rest.activityType,
+          durationMinutes: rest.durationMinutes,
+          intensity: rest.intensity,
+          caloriesBurned: rest.caloriesBurned ?? null,
+          distanceMeters: rest.distanceMeters ?? null,
+          startedAt: startDate,
+          endedAt: endDate,
+          templateId: templateId ?? null,
+          notes: rest.notes ?? null,
+          source: "manual",
+        })
         .returning();
-    }
 
-    return { ...createdLog, sets: createdSets };
-  });
+      let createdSets: (typeof workoutSets.$inferSelect)[] = [];
+      if (sets && sets.length > 0) {
+        await tx
+          .insert(workoutSets)
+          .values(
+            sets.map((s, index) => ({
+              exerciseLogId: createdLog.id,
+              userId: session.user.id,
+              exerciseName: s.exerciseName,
+              setNumber: s.setNumber,
+              reps: s.reps,
+              weightKg: s.weightKg,
+              rpe: s.rpe ?? null,
+              isWarmup: s.isWarmup,
+              isPr: prFlags[index] ?? false,
+              restSeconds: s.restSeconds ?? null,
+            }))
+          );
+
+        await recomputeExercisePrs(
+          tx,
+          session.user.id,
+          sets.map((s) => s.exerciseName),
+          now
+        );
+
+        createdSets = await tx
+          .select()
+          .from(workoutSets)
+          .where(
+            and(
+              eq(workoutSets.exerciseLogId, createdLog.id),
+              eq(workoutSets.userId, session.user.id),
+              isNull(workoutSets.deletedAt)
+            )
+          )
+          .orderBy(asc(workoutSets.setNumber));
+        detectedCount = createdSets.filter((s) => s.isPr).length;
+      }
+
+      return { log: { ...createdLog, sets: createdSets }, prCount: detectedCount };
+    });
+    result = txOut.log;
+    prCount = txOut.prCount;
+  } catch (err) {
+    if (isUniqueViolation(err)) {
+      return NextResponse.json({ error: "Entry ID already exists" }, { status: 409 });
+    }
+    throw err;
+  }
 
   return NextResponse.json({ log: result, prCount }, { status: 201 });
 }
