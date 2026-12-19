@@ -29,6 +29,10 @@ COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 
+# Commit this image was built from, reported by /api/health.
+ARG APP_VERSION=""
+ENV APP_VERSION=$APP_VERSION
+
 USER nextjs
 
 EXPOSE 3000
