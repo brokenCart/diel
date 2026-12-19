@@ -25,6 +25,7 @@ Phases 1-4 (Core Logging, Nutrition Search & Analytics, Offline IndexedDB + Web 
 - **Validation**: Zod
 - **Offline & Push**: Dexie (IndexedDB), Serwist service worker, `web-push`
 - **Testing**: Vitest
+- **Deployment**: Standalone Docker image (`Dockerfile`), published to GHCR and deployed to Azure Container Apps (`diel-web`, https://dielhealth.duckdns.org) by GitHub Actions on every push to `main`
 
 ### Directory Map
 - `docs/DESIGN.md`: System architecture, DB conventions, domain math, and 5-phase roadmap.
@@ -48,6 +49,9 @@ Phases 1-4 (Core Logging, Nutrition Search & Analytics, Offline IndexedDB + Web 
 - `src/app/(auth)/`: Public `/login` and `/register` pages.
 - `src/app/(app)/`: Authenticated app shell and pages (`/`, `/water`, `/food`, `/exercise`, `/sleep`, `/trends`, `/settings`).
 - `src/components/`: UI primitives (`ui/`, including `ui/motion.tsx` for transitions and disclosures), layout (`layout/`), theme provider (`providers/`), and domain client views.
+- `Dockerfile`, `.dockerignore`: Multi-stage build of the standalone Next.js server. The `APP_VERSION` build arg is reported by `/api/health`.
+- `.github/workflows/publish-image.yml`: Builds and pushes the image to GHCR, updates the Azure Container App, and waits until `/api/health` reports the new commit.
+- `docker-compose.yml`: Local PostgreSQL 16 for development only.
 
 ---
 
@@ -71,6 +75,8 @@ Phases 1-4 (Core Logging, Nutrition Search & Analytics, Offline IndexedDB + Web 
 4. **Build-Safe Lazy Database & Auth Initialization**:
    - `src/db/index.ts` and `src/lib/auth.ts` MUST NOT throw at module evaluation time when `DATABASE_URL` or `BETTER_AUTH_SECRET` is unset (so `next build` succeeds in CI/environments without a live DB).
    - Mark dynamic API routes and authenticated layouts/pages with `export const dynamic = "force-dynamic"`.
+   - The production `BETTER_AUTH_SECRET` check (32+ characters, not a placeholder) runs inside the lazy auth factory, never at import time, because the Docker image is built without any secrets.
+   - Keep `output: "standalone"` in `next.config.ts` (the `Dockerfile` copies `.next/standalone`). Keep `/api/health` public and returning `version`, because the deploy workflow waits on it to confirm a release.
 5. **Next.js 16 Async Request APIs**:
    - Always `await params`, `await searchParams`, `await headers()`, and `await cookies()`.
 6. **Tailwind CSS v4 Dark Mode**:
@@ -128,6 +134,8 @@ Run these commands before completing any task:
 - `npm run dev`: Start local dev server
 
 When adding or modifying pure health math, date helpers, CSV export, or Zod schemas, always add or update unit tests under `src/lib/health/__tests__/`.
+
+Every push to `main` deploys to production, and the workflow runs no checks. Schema changes are not applied by the deploy: run `npm run db:generate` and commit the migration, and apply it to the production database before the release goes out.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

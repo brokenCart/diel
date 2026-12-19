@@ -1,6 +1,6 @@
 # Diel: Technical Design & Phased Implementation Roadmap
 
-**Diel** is a multi-user, offline-first responsive web application (PWA) for tracking four interconnected pillars of daily health: **Water Intake**, **Food & Nutrition**, **Exercise & Strength**, and **Sleep**. Designed with a clean Apple Health / Oura aesthetic, Diel balances frictionless 1-tap logging with deep domain tracking, AI-assisted insights, and wearable data imports.
+**Diel** is a multi-user, offline-first responsive web application (PWA) for tracking four connected areas of daily health: **Water Intake**, **Food & Nutrition**, **Exercise & Strength**, and **Sleep**. Designed with a clean Apple Health / Oura aesthetic, Diel balances frictionless 1-tap logging with deep domain tracking, AI-assisted insights, and wearable data imports.
 
 ---
 
@@ -15,6 +15,7 @@
 - **PWA & Offline Sync**: Serwist Service Worker + IndexedDB (`dexie`) mirror & outbox + Background Sync + Web Push
 - **AI Adapter**: Pluggable Vercel AI SDK adapter (Google Gemini default, OpenAI/Anthropic swappable), bring your own key only, stored with AES-256-GCM
 - **Imports (Phase 5)**: In-browser file parsers (Apple Health, Strava account export, Health Connect JSON, GPX, TCX, CSV). Strava OAuth2 live sync is planned
+- **Deployment**: Standalone Next.js Docker image published to GitHub Container Registry and rolled out to Azure Container Apps by GitHub Actions on every push to `main` (section 6)
 
 ### 1.2 System Architecture
 
@@ -148,6 +149,8 @@ A domain streak counts consecutive calendar days (ending today or yesterday if t
 - Request payloads are validated with strict Zod schemas before hitting PostgreSQL.
 
 - `/api/cron/reminders` has no user session. It requires `Authorization: Bearer $CRON_SECRET`.
+- `/api/health` is public. It returns `status`, `database`, and the deployed commit as `version`, and nothing about users.
+- In production, Better Auth fails to start unless `BETTER_AUTH_SECRET` is at least 32 characters and differs from the development and `.env.example` placeholders. Sign-ins are accepted from `BETTER_AUTH_URL` and any origins in `BETTER_AUTH_TRUSTED_ORIGINS`. When the base URL is `localhost`, same-host `http` origins on private LAN addresses are also allowed, so phones on the same network can sign in during development.
 
 ### 4.2 Data Portability & Account Deletion
 - **JSON Export (`GET /api/export?format=json`)**: Returns a JSON archive of preferences (with `encryptedAiApiKey` redacted), presets, water logs, food logs, favorite meals, exercise logs (with nested sets), workout templates (with exercises), custom exercises, sleep logs, reminder schedules, and AI insights.
@@ -215,3 +218,28 @@ AI features run only on a key the user adds in Settings. The server has no provi
 - Done: file imports from Settings for Apple Health, Strava account exports, Health Connect JSON, GPX, TCX, and CSV (section 4.6).
 - Done: idempotent ingestion keyed on `(user_id, source, external_id)` with `import_jobs` progress tracking.
 - Planned: Strava OAuth2 connection (`wearable_connections`) + webhook receiver for automatic workout syncing.
+
+---
+
+## 6. Build & Deployment
+
+### 6.1 Container Image
+- `next.config.ts` sets `output: "standalone"`. The multi-stage `Dockerfile` (`node:22-bookworm-slim`) runs `npm ci` and `npm run build`, then copies `.next/standalone`, `.next/static`, and `public/` into a runner stage that starts `node server.js` as a non-root user on port 3000.
+- The build needs no secrets or database, because `src/db/index.ts` and `src/lib/auth.ts` initialize lazily. Runtime variables are supplied when the container starts.
+- The `APP_VERSION` build argument records the commit, and `GET /api/health` reports it as `version`.
+- The container never changes the schema. Apply migrations (`npm run db:migrate` or `npm run db:push`) before rolling out a release that changes `src/db/schema/`.
+
+### 6.2 Continuous Deployment
+`.github/workflows/publish-image.yml` runs on pushes to `main` and on manual dispatch:
+
+```mermaid
+flowchart LR
+  Push["Push to main"] --> Build["Build linux/amd64 image"]
+  Build --> GHCR["ghcr.io: latest + sha-commit"]
+  GHCR --> Deploy["az containerapp update diel-web (by digest)"]
+  Deploy --> Health["Poll /api/health until version = commit"]
+```
+
+- Azure sign-in uses OpenID Connect (`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`). Azure only trusts tokens issued for `main`, so the deploy job is skipped on other refs.
+- Deploys run one at a time (`concurrency: deploy-production`). The job passes once `https://dielhealth.duckdns.org/api/health` returns the new commit with `status: "ok"`, and fails after 5 minutes. It checks the health endpoint rather than revision status, because Azure Express environments never report a ready revision.
+- The workflow does not run tests, typecheck, or lint. Run them locally before pushing to `main`.
