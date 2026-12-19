@@ -145,7 +145,7 @@ export function TimezoneRow({
   const close = () => setSheet((prev) => ({ ...prev, open: false }));
 
   return (
-    <>
+    <div>
       <ValueRow
         label="Timezone"
         value={zone.replaceAll("_", " ")}
@@ -164,6 +164,6 @@ export function TimezoneRow({
           />
         ) : null}
       </Sheet>
-    </>
+    </div>
   );
 }

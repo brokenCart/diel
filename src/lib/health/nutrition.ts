@@ -318,3 +318,11 @@ export function dedupeNutritionItems(items: NutritionItemDto[]): NutritionItemDt
 
   return result;
 }
+
+/** Energy in a set of macros, at 4 kcal per gram of protein and carbs and 9 of fat. */
+export function macroCalories(proteinG: number, carbsG: number, fatG: number) {
+  const protein = Math.round(proteinG * 4);
+  const carbs = Math.round(carbsG * 4);
+  const fat = Math.round(fatG * 9);
+  return { protein, carbs, fat, total: protein + carbs + fat };
+}

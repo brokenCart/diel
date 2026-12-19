@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   dedupeNutritionItems,
   isLikelyBarcode,
+  macroCalories,
   normalizeBarcode,
   normalizeOpenFoodFactsProduct,
   normalizeUsdaFood,
@@ -256,5 +257,15 @@ describe("nutrition helpers", () => {
     expect(deduped).toHaveLength(1);
     expect(deduped[0].source).toBe("usda");
     expect(deduped[0].calories).toBe(30);
+  });
+
+  it("adds up the calories in a set of macros", () => {
+    expect(macroCalories(150, 200, 65)).toEqual({
+      protein: 600,
+      carbs: 800,
+      fat: 585,
+      total: 1985,
+    });
+    expect(macroCalories(0, 0, 0).total).toBe(0);
   });
 });

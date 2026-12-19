@@ -155,6 +155,35 @@ export function SearchField({
   );
 }
 
+/** Follows its `peer` checkbox. */
+const SWITCH_TRACK =
+  "relative h-8 w-13 shrink-0 rounded-full bg-fill outline-offset-2 transition-colors duration-200 after:absolute after:left-0.5 after:top-0.5 after:size-7 after:rounded-full after:bg-white after:shadow-[0_2px_6px_rgba(0,0,0,0.2)] after:transition-transform after:duration-200 after:ease-ios peer-checked:bg-emerald-500 peer-checked:after:translate-x-5 peer-focus-visible:outline-2 peer-focus-visible:outline-sky-500";
+
+/** A switch on its own, for rows where the label does something else. */
+export function Switch({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <label className="flex shrink-0 items-center">
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label={label}
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="peer sr-only"
+      />
+      <span aria-hidden="true" className={SWITCH_TRACK} />
+    </label>
+  );
+}
+
 export function SwitchRow({
   label,
   detail,
@@ -181,10 +210,7 @@ export function SwitchRow({
         onChange={(e) => onChange(e.target.checked)}
         className="peer sr-only"
       />
-      <span
-        aria-hidden="true"
-        className="relative h-8 w-13 shrink-0 rounded-full bg-fill outline-offset-2 transition-colors duration-200 after:absolute after:left-0.5 after:top-0.5 after:size-7 after:rounded-full after:bg-white after:shadow-[0_2px_6px_rgba(0,0,0,0.2)] after:transition-transform after:duration-200 after:ease-ios peer-checked:bg-emerald-500 peer-checked:after:translate-x-5 peer-focus-visible:outline-2 peer-focus-visible:outline-sky-500"
-      />
+      <span aria-hidden="true" className={SWITCH_TRACK} />
     </label>
   );
 }

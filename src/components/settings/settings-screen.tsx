@@ -5,13 +5,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { messageOf, sendJson } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
 import { clearDevice } from "@/lib/offline/clear-device";
-import {
-  displayVolumeValue,
-  formatNumber,
-  toCanonicalVolumeMl,
-  volumeUnit,
-  type UnitSystem,
-} from "@/lib/health/units";
+import type { UnitSystem } from "@/lib/health/units";
 import type { UserPreferencesDto } from "@/lib/types";
 import { useDay } from "@/components/day/day-provider";
 import { formatTime } from "@/components/day/entries";
@@ -25,11 +19,10 @@ import { FlowItem, PageTransition } from "@/components/ui/motion";
 import { Sheet } from "@/components/ui/sheet";
 import { ThemeControl } from "@/components/ui/theme-control";
 import { AiSettings } from "./ai-settings";
+import { Goals, type PreferencesPatch, type SavePreferences } from "./goals";
 import { ImportRow, ImportSheet } from "./import-data";
 import { Reminders } from "./reminders";
 import { TimezoneRow } from "./timezone-row";
-
-type PreferencesPatch = Partial<Omit<UserPreferencesDto, "userId">>;
 
 const UNIT_OPTIONS = [
   { value: "metric", label: "Metric" },
@@ -42,69 +35,6 @@ function ControlRow({ label, children }: { label: string; children: ReactNode })
       <span className="shrink-0 text-headline">{label}</span>
       <div className="w-56 min-w-0">{children}</div>
     </div>
-  );
-}
-
-/** Number row that saves when the field loses focus or on Enter. */
-function GoalRow({
-  id,
-  label,
-  unit,
-  value,
-  min,
-  max,
-  step = "1",
-  disabled,
-  onCommit,
-  onInvalid,
-}: {
-  id: string;
-  label: string;
-  unit: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: string;
-  disabled?: boolean;
-  onCommit: (next: number) => void;
-  onInvalid: (message: string) => void;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-
-  function commit() {
-    if (draft === null) return;
-    setDraft(null);
-    const next = Number(draft);
-    if (draft.trim() !== "" && next === value) return;
-    if (draft.trim() === "" || !(next >= min && next <= max)) {
-      onInvalid(
-        `${label} must be ${formatNumber(min)} to ${formatNumber(max)} ${unit}`
-      );
-      return;
-    }
-    onCommit(next);
-  }
-
-  return (
-    <FieldRow
-      id={id}
-      label={label}
-      unit={unit}
-      type="number"
-      inputMode="decimal"
-      min={min}
-      max={max}
-      step={step}
-      disabled={disabled}
-      value={draft ?? String(value)}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
-        if (e.key === "Escape") setDraft(null);
-      }}
-      className="disabled:opacity-40"
-    />
   );
 }
 
@@ -232,12 +162,13 @@ function SyncRow() {
   );
 }
 
-interface PreferenceSectionProps {
+function DisplayPreferences({
+  prefs,
+  save,
+}: {
   prefs: UserPreferencesDto;
-  save: (patch: PreferencesPatch) => Promise<void>;
-}
-
-function DisplayPreferences({ prefs, save }: PreferenceSectionProps) {
+  save: SavePreferences;
+}) {
   const { unitSystem } = prefs;
   return (
     <Group title="Display" headingLevel="h2" className="bg-surface">
@@ -257,118 +188,6 @@ function DisplayPreferences({ prefs, save }: PreferenceSectionProps) {
       <TimezoneRow
         value={prefs.timezone}
         onChange={(timezone) => void save({ timezone })}
-      />
-    </Group>
-  );
-}
-
-function GoalPreferences({ prefs, save }: PreferenceSectionProps) {
-  const { notifyError } = useDay();
-  const { unitSystem } = prefs;
-  const volumeBounds =
-    unitSystem === "imperial" ? { min: 7, max: 507 } : { min: 200, max: 15000 };
-
-  return (
-    <Group title="Daily goals" headingLevel="h2" className="bg-surface">
-      <GoalRow
-        id="pref-water"
-        label="Water"
-        unit={volumeUnit(unitSystem)}
-        step="any"
-        {...volumeBounds}
-        value={displayVolumeValue(prefs.waterGoalMl, unitSystem)}
-        onCommit={(v) => save({ waterGoalMl: toCanonicalVolumeMl(v, unitSystem) })}
-        onInvalid={notifyError}
-      />
-      <GoalRow
-        id="pref-exercise"
-        label="Exercise"
-        unit="min"
-        min={5}
-        max={600}
-        value={prefs.exerciseGoalMinutes}
-        onCommit={(v) => save({ exerciseGoalMinutes: Math.round(v) })}
-        onInvalid={notifyError}
-      />
-      <GoalRow
-        id="pref-sleep"
-        label="Sleep"
-        unit="hr"
-        min={1}
-        max={16}
-        step="any"
-        value={Math.round((prefs.sleepGoalMinutes / 60) * 100) / 100}
-        onCommit={(v) => save({ sleepGoalMinutes: Math.round(v * 60) })}
-        onInvalid={notifyError}
-      />
-      <GoalRow
-        id="pref-calories"
-        label="Calories"
-        unit="kcal"
-        min={500}
-        max={15000}
-        value={prefs.calorieGoalKcal}
-        onCommit={(v) => save({ calorieGoalKcal: Math.round(v) })}
-        onInvalid={notifyError}
-      />
-      <GoalRow
-        id="pref-protein"
-        label="Protein"
-        unit="g"
-        min={10}
-        max={1000}
-        value={prefs.proteinGoalG}
-        onCommit={(v) => save({ proteinGoalG: Math.round(v) })}
-        onInvalid={notifyError}
-      />
-      <GoalRow
-        id="pref-carbs"
-        label="Carbs"
-        unit="g"
-        min={10}
-        max={1500}
-        value={prefs.carbsGoalG}
-        onCommit={(v) => save({ carbsGoalG: Math.round(v) })}
-        onInvalid={notifyError}
-      />
-      <GoalRow
-        id="pref-fat"
-        label="Fat"
-        unit="g"
-        min={10}
-        max={500}
-        value={prefs.fatGoalG}
-        onCommit={(v) => save({ fatGoalG: Math.round(v) })}
-        onInvalid={notifyError}
-      />
-    </Group>
-  );
-}
-
-function HydrationPreferences({ prefs, save }: PreferenceSectionProps) {
-  const { notifyError } = useDay();
-  return (
-    <Group
-      title="Hydration"
-      headingLevel="h2"
-      className="bg-surface"
-      footer="Adds water to the daily goal for each minute of exercise."
-    >
-      <SwitchRow
-        label="Raise goal on exercise days"
-        checked={prefs.dynamicHydrationEnabled}
-        onChange={(next) => save({ dynamicHydrationEnabled: next })}
-      />
-      <GoalRow
-        id="pref-hydration-rate"
-        label="Extra water"
-        unit="ml/min"
-        min={0}
-        max={100}
-        disabled={!prefs.dynamicHydrationEnabled}
-        value={prefs.hydrationMlPerExerciseMin}
-        onCommit={(v) => save({ hydrationMlPerExerciseMin: Math.round(v) })}
-        onInvalid={notifyError}
       />
     </Group>
   );
@@ -514,12 +333,14 @@ export function SettingsScreen() {
     };
   }, []);
 
-  async function save(patch: PreferencesPatch) {
+  async function save(patch: PreferencesPatch): Promise<boolean> {
     try {
       await savePreferences(patch);
       notify("Saved");
+      return true;
     } catch (err) {
       notifyError(messageOf(err, "Could not save settings"));
+      return false;
     }
   }
 
@@ -548,109 +369,108 @@ export function SettingsScreen() {
 
   return (
     <PageTransition>
-      <div className="mx-auto w-full max-w-2xl space-y-6 xl:max-w-[78rem]">
-        <h1
-          className="flow-item text-large font-bold"
+      <div className="mx-auto w-full max-w-2xl space-y-6 lg:max-w-none xl:space-y-8">
+        <header
+          className="flow-item grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-center xl:grid-cols-3 xl:gap-5"
           style={{ "--flow-index": 0 } as CSSProperties}
         >
-          Settings
-        </h1>
+          <h1 className="text-large font-bold xl:col-span-2">Settings</h1>
+          <button
+            type="button"
+            onClick={() => setEditingProfile(true)}
+            aria-label="Edit profile"
+            className="group flex w-full items-center gap-3.5 rounded-card bg-surface p-4 text-left transition-colors duration-150 hover:bg-surface/90 active:bg-fill/40 lg:p-3"
+          >
+            <Avatar name={user.name || user.email} className="size-12 text-title" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-headline font-semibold">{user.name}</span>
+              <span className="block truncate text-sub text-secondary">{user.email}</span>
+            </span>
+            <CaretRight
+              weight="bold"
+              className="size-4 shrink-0 text-secondary transition-transform duration-200 ease-ios group-hover:translate-x-0.5"
+              aria-hidden="true"
+            />
+          </button>
+        </header>
         {error ? (
           <ErrorNote onRetry={data ? undefined : refresh}>{error}</ErrorNote>
         ) : null}
 
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2 xl:items-start xl:gap-8">
-          <div className="space-y-6">
-            <button
-              type="button"
-              onClick={() => setEditingProfile(true)}
-              aria-label="Edit profile"
-              className="group flow-item flex w-full items-center gap-4 rounded-card bg-surface p-4 text-left transition-colors duration-150 hover:bg-surface/90 active:bg-fill/40"
-              style={{ "--flow-index": 1 } as CSSProperties}
-            >
-              <Avatar name={user.name || user.email} className="size-14 text-title" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-headline font-semibold">{user.name}</p>
-                <p className="truncate text-sub text-secondary">{user.email}</p>
-              </div>
-              <CaretRight
-                weight="bold"
-                className="size-4 shrink-0 text-secondary transition-transform duration-200 ease-ios group-hover:translate-x-0.5"
-                aria-hidden="true"
-              />
-            </button>
-
-            {data ? (
-              <FlowItem index={2} className="space-y-6">
-                <DisplayPreferences prefs={data.preferences} save={save} />
-                <GoalPreferences prefs={data.preferences} save={save} />
-              </FlowItem>
-            ) : error ? null : (
-              <div aria-busy="true" aria-label="Loading settings" className="space-y-6">
-                <div className="h-40 animate-pulse rounded-2xl bg-fill" />
-                <div className="h-84 animate-pulse rounded-2xl bg-fill" />
-              </div>
-            )}
+        {data ? (
+          <Goals prefs={data.preferences} save={save} />
+        ) : error ? null : (
+          <div
+            aria-busy="true"
+            aria-label="Loading goals"
+            className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4 xl:grid-cols-3 xl:gap-5"
+          >
+            <div className="h-72 animate-pulse rounded-card bg-fill" />
+            <div className="h-72 animate-pulse rounded-card bg-fill" />
+            <div className="h-72 animate-pulse rounded-card bg-fill max-xl:hidden" />
           </div>
+        )}
 
-          <div className="space-y-6">
-            {data ? (
-              <FlowItem index={3} className="space-y-6">
-                <HydrationPreferences prefs={data.preferences} save={save} />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start lg:gap-x-4 xl:grid-cols-3 xl:gap-5">
+          {data ? (
+            <>
+              <FlowItem index={4}>
                 <Reminders prefs={data.preferences} />
+              </FlowItem>
+              <FlowItem index={5} className="grid grid-cols-1 gap-6">
+                <DisplayPreferences prefs={data.preferences} save={save} />
                 <AiSettings />
               </FlowItem>
-            ) : error ? null : (
-              <div
-                aria-busy="true"
-                aria-label="Loading hydration and reminders"
-                className="h-40 animate-pulse rounded-2xl bg-fill"
-              />
-            )}
+            </>
+          ) : error ? null : (
+            <>
+              <div className="h-80 animate-pulse rounded-2xl bg-fill" />
+              <div className="h-80 animate-pulse rounded-2xl bg-fill" />
+            </>
+          )}
 
-            <FlowItem index={4}>
-              <Group title="Your data" headingLevel="h2" className="bg-surface">
-                <SyncRow />
-                <ImportRow onClick={() => setImporting(true)} />
-                <ExportRow format="csv" />
-                <ExportRow format="json" />
-              </Group>
-            </FlowItem>
-
-            <FlowItem index={5}>
-              <Group className="bg-surface">
-                {hasPassword ? (
-                  <button
-                    type="button"
-                    onClick={() => setChangingPassword(true)}
-                    className="group flex h-12 w-full items-center justify-between px-4 text-headline transition-colors duration-150 hover:bg-fill/60 active:bg-fill"
-                  >
-                    Change password
-                    <CaretRight
-                      weight="bold"
-                      className="size-4 text-secondary transition-transform duration-200 ease-ios group-hover:translate-x-0.5"
-                      aria-hidden="true"
-                    />
-                  </button>
-                ) : null}
+          <FlowItem
+            index={6}
+            className="grid grid-cols-1 gap-6 lg:col-span-2 lg:grid-cols-2 lg:items-start lg:gap-x-4 xl:col-span-1 xl:grid-cols-1"
+          >
+            <Group title="Your data" headingLevel="h2" className="bg-surface">
+              <SyncRow />
+              <ImportRow onClick={() => setImporting(true)} />
+              <ExportRow format="csv" />
+              <ExportRow format="json" />
+            </Group>
+            <Group title="Account" headingLevel="h2" className="bg-surface">
+              {hasPassword ? (
                 <button
                   type="button"
-                  onClick={handleSignOut}
-                  disabled={signingOut}
-                  className="flex h-12 w-full items-center px-4 text-headline transition-colors duration-150 hover:bg-fill/60 active:bg-fill disabled:opacity-50"
+                  onClick={() => setChangingPassword(true)}
+                  className="group flex h-12 w-full items-center justify-between px-4 text-headline transition-colors duration-150 hover:bg-fill/60 active:bg-fill"
                 >
-                  {signingOut ? "Signing out" : "Sign out"}
+                  Change password
+                  <CaretRight
+                    weight="bold"
+                    className="size-4 text-secondary transition-transform duration-200 ease-ios group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmingDelete(true)}
-                  className="flex h-12 w-full items-center px-4 text-headline text-destructive transition-colors duration-150 hover:bg-fill/60 active:bg-fill"
-                >
-                  Delete account
-                </button>
-              </Group>
-            </FlowItem>
-          </div>
+              ) : null}
+              <button
+                type="button"
+                onClick={handleSignOut}
+                disabled={signingOut}
+                className="flex h-12 w-full items-center px-4 text-headline transition-colors duration-150 hover:bg-fill/60 active:bg-fill disabled:opacity-50"
+              >
+                {signingOut ? "Signing out" : "Sign out"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(true)}
+                className="flex h-12 w-full items-center px-4 text-headline text-destructive transition-colors duration-150 hover:bg-fill/60 active:bg-fill"
+              >
+                Delete account
+              </button>
+            </Group>
+          </FlowItem>
         </div>
 
         <Sheet

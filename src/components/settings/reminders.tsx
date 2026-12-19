@@ -13,10 +13,12 @@ import {
 import type { ReminderDto, RemindersResponseDto, UserPreferencesDto } from "@/lib/types";
 import { useDay } from "@/components/day/day-provider";
 import { ErrorNote } from "@/components/ui/alert";
-import { Group, PickerPill, SwitchRow } from "@/components/ui/form";
+import { Group, PickerPill, Switch, SwitchRow } from "@/components/ui/form";
+import { CaretDown, IconTile, MEAL_ICONS } from "@/components/ui/icons";
 import { Collapsible, Reveal } from "@/components/ui/motion";
 import { SelectRow } from "@/components/ui/select";
 import { TimeWheel } from "@/components/ui/time-wheel";
+import { cn } from "@/lib/utils";
 
 type ReminderPatch = Partial<Omit<ReminderDto, "slot">>;
 
@@ -94,6 +96,18 @@ function TimeRow({
   );
 }
 
+/** "8:30 AM", or "Every 2 hours, 8 AM to 9 PM". */
+function timingOf(reminder: ReminderDto): string {
+  const { timeOfDay, intervalMinutes, quietHoursStart, quietHoursEnd } = reminder;
+  if (timeOfDay) return formatClock(timeOfDay);
+  const repeat = INTERVAL_OPTIONS.find((option) => option.value === intervalMinutes)?.label;
+  const hours =
+    quietHoursStart && quietHoursEnd
+      ? `${formatClock(quietHoursEnd)} to ${formatClock(quietHoursStart)}`.replaceAll(":00", "")
+      : null;
+  return [repeat, hours].filter(Boolean).join(", ");
+}
+
 function ReminderRow({
   reminder,
   onChange,
@@ -103,17 +117,55 @@ function ReminderRow({
 }) {
   const { slot, enabled, timeOfDay, intervalMinutes, quietHoursStart, quietHoursEnd } =
     reminder;
+  const { label, domain } = REMINDERS[slot];
+  const [expanded, setExpanded] = useState(false);
   const [openField, setOpenField] = useState<keyof ReminderDto | null>(null);
   const toggle = (field: keyof ReminderDto) =>
     setOpenField((prev) => (prev === field ? null : field));
+  const title = (
+    <>
+      <IconTile domain={domain} icon={MEAL_ICONS[slot]} size="sm" />
+      <span className="min-w-0">
+        <span className="block text-headline">{label}</span>
+        <span className="block text-foot tabular-nums text-secondary">
+          {enabled ? timingOf(reminder) : "Off"}
+        </span>
+      </span>
+    </>
+  );
   return (
     <div>
-      <SwitchRow
-        label={REMINDERS[slot].label}
-        checked={enabled}
-        onChange={(next) => onChange({ enabled: next })}
-      />
-      <Collapsible open={enabled}>
+      <div className="flex min-h-14 items-center gap-3 pr-4">
+        {enabled ? (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((prev) => !prev)}
+            className="group flex min-w-0 flex-1 items-center gap-3 self-stretch py-2 pl-4 text-left focus-visible:-outline-offset-2"
+          >
+            {title}
+            <CaretDown
+              weight="bold"
+              aria-hidden="true"
+              className={cn(
+                "ml-auto size-4 shrink-0 text-secondary transition duration-200 ease-ios group-hover:text-label",
+                expanded ? "rotate-180" : ""
+              )}
+            />
+          </button>
+        ) : (
+          <div className="flex min-w-0 flex-1 items-center gap-3 py-2 pl-4">{title}</div>
+        )}
+        <Switch
+          label={`${label} reminder`}
+          checked={enabled}
+          onChange={(next) => {
+            setExpanded(next);
+            onChange({ enabled: next });
+          }}
+        />
+      </div>
+      <Collapsible open={enabled && expanded}>
         <div className="divide-y divide-separator border-t border-separator pl-4">
           {intervalMinutes ? (
             <SelectRow
@@ -269,14 +321,27 @@ export function Reminders({ prefs }: { prefs: UserPreferencesDto }) {
     );
   }
   // Reminders need Web Push keys on the server.
-  if (!settings.publicKey) return null;
+  if (!settings.publicKey) {
+    return (
+      <Group title="Reminders" headingLevel="h2" className="bg-surface">
+        <p className="px-4 py-3 text-sub text-secondary">
+          Reminders are not set up on this server.
+        </p>
+      </Group>
+    );
+  }
 
   const note = SUPPORT_NOTES[support];
   const timezone = prefs.timezone.replaceAll("_", " ");
 
   return (
-    <Reveal className="space-y-3">
-      <Group title="Reminders" headingLevel="h2" className="bg-surface">
+    <Reveal>
+      <Group
+        title="Reminders"
+        headingLevel="h2"
+        className="bg-surface"
+        footer={`Times are in ${timezone}. Meals and workouts already logged are skipped, and water once the goal is met.`}
+      >
         {note ? (
           <p className="px-4 py-3 text-sub text-secondary">{note}</p>
         ) : (
@@ -286,11 +351,6 @@ export function Reminders({ prefs }: { prefs: UserPreferencesDto }) {
             onChange={(next) => void toggleDevice(next)}
           />
         )}
-      </Group>
-      <Group
-        className="bg-surface"
-        footer={`Times are in ${timezone}. Meals and workouts already logged are skipped, and water once the goal is met.`}
-      >
         {settings.reminders.map((reminder) => (
           <ReminderRow
             key={reminder.slot}
