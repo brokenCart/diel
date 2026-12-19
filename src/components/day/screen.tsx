@@ -38,10 +38,10 @@ export function Screen({
 
   return (
     <PageTransition>
-      <div className="space-y-5">
+      <div className="space-y-4 sm:space-y-5">
         <ScreenHeader
           title={title}
-          strip={data ? <WeekStrip domain={domain} /> : undefined}
+          strip={data || !error ? <WeekStrip domain={domain} /> : undefined}
         />
         {data ? <SyncBanner /> : null}
         {error ? (
@@ -70,7 +70,7 @@ export function Screen({
             className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_20.5rem] 2xl:grid-cols-[minmax(0,1fr)_24rem]"
           >
             <div className="space-y-4">
-              <div className="h-52 animate-pulse rounded-card bg-fill" />
+              <div className="h-56 animate-pulse rounded-card bg-fill" />
               <div className="grid grid-cols-2 gap-3 lg:gap-4">
                 <div className="h-56 animate-pulse rounded-card bg-fill" />
                 <div className="h-56 animate-pulse rounded-card bg-fill" />

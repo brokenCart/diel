@@ -202,7 +202,7 @@ export function EntryList({
           <button
             type="button"
             onClick={() => setEditing((v) => !v)}
-            className="-mr-2 rounded-full px-3 py-1.5 text-sub font-semibold text-secondary transition duration-150 ease-ios hover:text-label active:scale-95"
+            className="relative -mr-2 rounded-full px-3 py-1.5 text-sub font-semibold text-secondary transition duration-150 ease-ios after:absolute after:-inset-y-1 after:inset-x-0 hover:text-label active:scale-[var(--motion-scale-press)]"
           >
             {isEditing ? "Done" : "Edit"}
           </button>

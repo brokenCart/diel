@@ -73,14 +73,14 @@ function DayRings({ data }: { data: DashboardResponseDto }) {
   return (
     <section
       aria-label="Progress"
-      className="grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] items-center gap-4 rounded-card bg-surface p-5 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-8 sm:p-7 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8 xl:grid-cols-[10rem_minmax(0,1fr)] xl:gap-8 xl:p-6 2xl:grid-cols-[11rem_minmax(0,1fr)] 2xl:gap-10 2xl:px-8 max-[359px]:grid-cols-1 max-[359px]:justify-items-center"
+      className="grid grid-cols-[clamp(8.5rem,38vw,10.75rem)_minmax(0,1fr)] items-center gap-4 rounded-card bg-surface p-4 min-[390px]:gap-5 min-[390px]:p-5 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-8 sm:p-7 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8 xl:grid-cols-[10rem_minmax(0,1fr)] xl:gap-8 xl:p-6 2xl:grid-cols-[11rem_minmax(0,1fr)] 2xl:gap-10 2xl:px-8 max-[359px]:grid-cols-1 max-[359px]:justify-items-center"
     >
       <Rings
         size={200}
         stroke={17}
         gap={3}
         animate
-        className="w-full max-w-56"
+        className="w-full max-w-56 max-[359px]:max-w-36"
         rings={domainRings({
           water: figures.water.ratio,
           food: figures.food.ratio,
@@ -88,31 +88,29 @@ function DayRings({ data }: { data: DashboardResponseDto }) {
           sleep: figures.sleep.ratio,
         })}
       />
-      <ul className="grid w-full gap-y-2.5 sm:gap-y-4 lg:grid-cols-2 lg:gap-x-6 lg:gap-y-6 xl:grid-cols-4 xl:gap-x-5 xl:gap-y-0 2xl:gap-x-8">
+      <ul className="grid w-full gap-y-1.5 max-[359px]:grid-cols-2 max-[359px]:gap-x-4 max-[359px]:gap-y-2.5 sm:gap-y-4 lg:grid-cols-2 lg:gap-x-6 lg:gap-y-6 xl:grid-cols-4 xl:gap-x-5 xl:gap-y-0 2xl:gap-x-8">
         {DOMAIN_ORDER.map((domain) => {
           const figure = figures[domain];
           return (
-            <li key={domain}>
+            <li key={domain} className="min-w-0">
               <Link
                 href={DOMAINS[domain].href}
-                className="block rounded-lg transition duration-150 ease-ios hover:opacity-80 active:scale-[0.98]"
+                className="block rounded-lg py-0.5 transition duration-150 ease-ios hover:opacity-80 active:scale-[var(--motion-scale-press)]"
               >
-                <span className="block text-foot font-semibold sm:text-sub">
+                <span className="block text-foot font-semibold max-sm:leading-tight sm:text-sub">
                   {DOMAINS[domain].label}
                 </span>
-                <span className="block">
+                <span className="flex flex-wrap items-baseline gap-x-1 max-sm:mt-0.5 xl:block">
                   <span
                     className={cn(
-                      "text-title font-bold sm:text-figure 2xl:text-large xl:whitespace-nowrap",
+                      "text-title font-bold max-sm:leading-tight sm:text-figure 2xl:text-large xl:whitespace-nowrap",
                       DOMAINS[domain].text
                     )}
                   >
                     <Figure value={figure.value} format={figure.format} />
                   </span>
-                  <span className="block text-foot font-medium tabular-nums text-secondary sm:inline sm:text-sub xl:mt-0.5 xl:block xl:whitespace-nowrap xl:text-foot">
-                    <span className="hidden sm:inline xl:hidden">{" / "}</span>
-                    <span className="sm:hidden xl:inline">/ </span>
-                    {figure.goal}
+                  <span className="whitespace-nowrap text-foot font-medium tabular-nums text-secondary sm:text-sub xl:mt-0.5 xl:block xl:text-foot">
+                    / {figure.goal}
                   </span>
                 </span>
               </Link>
@@ -161,11 +159,11 @@ function FoodTile({ data }: { data: DashboardResponseDto }) {
   const left = food.calorieGoalKcal - food.totalCalories;
   return (
     <VesselTransition name="vessel-food">
-      <section className="card-interactive relative col-span-2 flex h-full flex-col justify-between gap-5 rounded-card bg-surface p-5 lg:col-span-7">
+      <section className="card-interactive relative col-span-2 flex h-full flex-col justify-between gap-4 rounded-card bg-surface p-4 min-[390px]:p-5 sm:gap-5 lg:col-span-7">
         <TileLink domain="food" />
         <div className="flex items-center justify-between gap-4">
           <div>
-            <p className="text-[3.25rem] font-bold leading-none tracking-[-0.04em]">
+            <p className="text-[2.75rem] font-bold leading-none tracking-[-0.04em] min-[360px]:text-[3.25rem]">
               <Figure
                 value={Math.abs(left)}
                 format={(v) => formatNumber(Math.round(v))}
@@ -179,7 +177,7 @@ function FoodTile({ data }: { data: DashboardResponseDto }) {
             size={96}
             stroke={10}
             animate
-            className="w-24"
+            className="w-20 min-[360px]:w-24"
             rings={domainRings({
               water: 0,
               food: ratioOf(food.totalCalories, food.calorieGoalKcal),
@@ -187,21 +185,25 @@ function FoodTile({ data }: { data: DashboardResponseDto }) {
               sleep: 0,
             }).filter((ring) => ring.id === "food")}
           >
-            <Fire weight="fill" className="size-8 text-food" aria-hidden="true" />
+            <Fire
+              weight="fill"
+              className="size-7 text-food min-[360px]:size-8"
+              aria-hidden="true"
+            />
           </Rings>
         </div>
-        <ul className="flex justify-between gap-2 sm:pr-4 lg:pr-0">
+        <ul className="flex justify-between gap-1.5 min-[390px]:gap-2 sm:pr-4 lg:pr-0">
           {macroStats(food).map((macro) => (
-            <li key={macro.id} className="flex items-center gap-1.5 2xl:gap-2">
+            <li key={macro.id} className="flex min-w-0 items-center gap-1.5 2xl:gap-2">
               <MacroRing
                 macro={macro}
-                className="w-8 max-[359px]:hidden xl:w-7 2xl:w-8"
+                className="w-6 max-[359px]:hidden min-[375px]:w-7 min-[390px]:w-8 xl:w-7 2xl:w-8"
               />
-              <span>
-                <span className="block text-headline font-bold tabular-nums">
+              <span className="min-w-0">
+                <span className="block text-sub font-bold tabular-nums min-[375px]:text-headline">
                   {macro.amount}
                 </span>
-                <span className="block text-cap font-medium text-secondary">
+                <span className="block whitespace-nowrap text-cap font-medium text-secondary">
                   {macro.caption}
                 </span>
               </span>
@@ -221,10 +223,10 @@ function WaterTile({ data }: { data: DashboardResponseDto }) {
     <VesselTransition name="vessel-water">
       <Tank
         ratio={ratioOf(water.effectiveMl, water.effectiveGoalMl)}
-        className="card-interactive flex h-full min-h-60 flex-col p-5 lg:col-span-5"
+        className="card-interactive flex h-full min-h-56 flex-col p-4 min-[390px]:p-5 sm:min-h-60 lg:col-span-5"
       >
         <TileLink domain="water" />
-        <p className="mt-2 text-figure font-bold">
+        <p className="mt-2 text-[1.5rem] font-bold leading-[1.85rem] tracking-[-0.028em] min-[375px]:text-figure min-[375px]:leading-8">
           <Figure
             value={displayVolumeValue(water.effectiveMl, unitSystem)}
             format={(v) =>
@@ -245,7 +247,7 @@ function WaterTile({ data }: { data: DashboardResponseDto }) {
               disabled={busy}
               onClick={() => logPreset(preset)}
               aria-label={`Log ${preset.label}, ${formatVolume(preset.amountMl, unitSystem)}`}
-              className="relative z-10 flex h-10 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-white px-2.5 text-sub font-semibold tabular-nums text-sky-950 transition duration-150 ease-ios hover:opacity-90 focus-visible:outline-sky-950 dark:focus-visible:outline-white active:scale-[var(--motion-scale-press)] disabled:opacity-50"
+              className="relative z-10 flex h-10 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-white px-2.5 text-foot font-semibold tabular-nums text-sky-950 transition duration-150 ease-ios hover:opacity-90 focus-visible:outline-sky-950 dark:focus-visible:outline-white active:scale-[var(--motion-scale-press)] disabled:opacity-50 min-[375px]:text-sub"
             >
               <Plus weight="bold" className="size-3.5 shrink-0" aria-hidden="true" />
               <span className="min-w-0 truncate">
@@ -266,11 +268,11 @@ function SleepTile({ data }: { data: DashboardResponseDto }) {
   const night = sleep.logs.find((log) => !log.isNap) ?? sleep.logs[0];
   return (
     <VesselTransition name="vessel-sleep">
-      <NightSky className="card-interactive flex h-full min-h-60 flex-col p-5 lg:col-span-5">
+      <NightSky className="card-interactive flex h-full min-h-56 flex-col p-4 min-[390px]:p-5 sm:min-h-60 lg:col-span-5">
         <TileLink domain="sleep" />
         {night ? (
           <>
-            <p className="mt-2 text-figure font-bold">
+            <p className="mt-2 text-[1.5rem] font-bold leading-[1.85rem] tracking-[-0.028em] min-[375px]:text-figure min-[375px]:leading-8">
               <Figure
                 value={sleep.mainSleepMinutes || sleep.napMinutes}
                 format={formatDuration}
@@ -289,9 +291,9 @@ function SleepTile({ data }: { data: DashboardResponseDto }) {
             <button
               type="button"
               onClick={() => openLog("sleep")}
-              className="relative z-10 mt-auto flex h-10 items-center justify-center gap-1.5 rounded-full bg-white text-sub font-semibold text-indigo-950 transition duration-150 ease-ios hover:opacity-90 active:scale-[var(--motion-scale-press)]"
+              className="relative z-10 mt-auto flex h-10 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-white px-3 text-foot font-semibold text-indigo-950 transition duration-150 ease-ios hover:opacity-90 active:scale-[var(--motion-scale-press)] min-[375px]:text-sub"
             >
-              <Plus weight="bold" className="size-3.5" aria-hidden="true" />
+              <Plus weight="bold" className="size-3.5 shrink-0" aria-hidden="true" />
               Log sleep
             </button>
           </>
@@ -312,9 +314,9 @@ function ExerciseTile({ data }: { data: DashboardResponseDto }) {
   const weekMinutes = data.week.reduce((sum, day) => sum + day.exerciseMinutes, 0);
   return (
     <VesselTransition name="vessel-exercise">
-      <section className="card-interactive relative col-span-2 flex h-full flex-col gap-4 rounded-card bg-surface p-5 lg:col-span-7">
+      <section className="card-interactive relative col-span-2 flex h-full flex-col gap-4 rounded-card bg-surface p-4 min-[390px]:p-5 lg:col-span-7">
         <TileLink domain="exercise" />
-        <div className="grid flex-1 grid-cols-[auto_minmax(0,1fr)] gap-6 sm:gap-10">
+        <div className="grid flex-1 grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-4 sm:gap-10">
           <dl className="flex flex-col justify-between gap-3">
             <div className="flex flex-col-reverse">
               <dt className="text-foot font-medium text-secondary">
@@ -322,7 +324,7 @@ function ExerciseTile({ data }: { data: DashboardResponseDto }) {
                   ? `${formatNumber(exercise.totalCaloriesBurned)} kcal burned`
                   : "Active time"}
               </dt>
-              <dd className="text-figure font-bold text-exercise">
+              <dd className="text-[1.5rem] font-bold leading-[1.85rem] tracking-[-0.028em] text-exercise min-[375px]:text-figure min-[375px]:leading-8">
                 <Figure value={exercise.totalMinutes} format={formatDuration} />
               </dd>
             </div>
@@ -334,7 +336,7 @@ function ExerciseTile({ data }: { data: DashboardResponseDto }) {
             </div>
           </dl>
           <div aria-hidden="true" className="flex min-h-28 flex-col gap-2">
-            <div className="grid flex-1 grid-cols-7 items-end gap-2">
+            <div className="grid flex-1 grid-cols-7 items-end gap-1.5 sm:gap-2">
               {data.week.map((day, index) => {
                 const pct =
                   day.exerciseMinutes === 0
@@ -365,7 +367,7 @@ function ExerciseTile({ data }: { data: DashboardResponseDto }) {
                 );
               })}
             </div>
-            <div className="grid grid-cols-7 gap-2 text-center text-cap font-semibold text-secondary">
+            <div className="grid grid-cols-7 gap-1.5 text-center text-cap font-semibold text-secondary sm:gap-2">
               {data.week.map((day, index) => (
                 <span
                   key={day.date}

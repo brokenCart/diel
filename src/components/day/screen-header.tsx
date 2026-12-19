@@ -57,13 +57,22 @@ export function ScreenHeader({
       ? longDate
       : formatDate(dateStr, { weekday: "long" });
 
+  const showTodayJump = Boolean(data && dateStr !== todayStr);
+
   return (
     <header
-      className="flow-item grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-4 xl:grid-cols-[minmax(0,1fr)_auto_auto]"
+      className="flow-item grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 sm:gap-x-4 sm:gap-y-4 xl:grid-cols-[minmax(0,1fr)_auto_auto]"
       style={{ "--flow-index": 0 } as CSSProperties}
     >
       <div className="min-w-0">
-        <h1 className="truncate text-large font-bold">{title ?? day}</h1>
+        <h1
+          className={cn(
+            "truncate font-bold",
+            showTodayJump ? "text-figure sm:text-large" : "text-large"
+          )}
+        >
+          {title ?? day}
+        </h1>
         {/* The date depends on the viewer's clock, so it waits for client data. */}
         <p
           key={data ? dateStr : "empty"}
@@ -75,12 +84,12 @@ export function ScreenHeader({
           {data ? subtitle : ""}
         </p>
       </div>
-      <div className="flex shrink-0 items-center justify-end gap-2.5">
-        {data && dateStr !== todayStr ? (
+      <div className="flex shrink-0 items-center justify-end gap-2 sm:gap-2.5">
+        {showTodayJump ? (
           <button
             type="button"
             onClick={() => setDate(todayStr)}
-            className="h-10 animate-pill-in rounded-full bg-surface px-4 text-sub font-semibold transition duration-150 ease-ios hover:bg-surface/80 active:scale-95"
+            className="h-10 animate-pill-in rounded-full bg-surface px-3 text-foot font-semibold transition duration-150 ease-ios hover:bg-surface/80 active:scale-[var(--motion-scale-press)] sm:px-4 sm:text-sub"
           >
             Today
           </button>
@@ -104,7 +113,7 @@ export function ScreenHeader({
         <Link
           href="/settings"
           aria-label="Settings"
-          className="rounded-full transition duration-150 ease-ios active:scale-95 md:hidden"
+          className="rounded-full transition duration-150 ease-ios active:scale-[var(--motion-scale-press)] md:hidden"
         >
           <Avatar name={user.name || user.email} />
         </Link>

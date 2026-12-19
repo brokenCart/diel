@@ -39,7 +39,14 @@ export function WeekStrip({ domain }: { domain?: Domain }) {
   }
 
   if (!data) {
-    return <div className="h-[4.75rem] animate-pulse rounded-card bg-fill xl:h-[4.5rem]" />;
+    return (
+      <div
+        className={cn(
+          "animate-pulse rounded-card bg-fill",
+          domain ? "h-[4.75rem] xl:h-[4.5rem]" : "h-[5.875rem] xl:h-[5.25rem]"
+        )}
+      />
+    );
   }
 
   const weekSlideClass =
@@ -105,7 +112,7 @@ export function WeekStrip({ domain }: { domain?: Domain }) {
                     <Rings
                       size={36}
                       stroke={3.5}
-                      className="w-9"
+                      className="w-8 min-[360px]:w-9"
                       rings={rings.filter((ring) => ring.id === domain)}
                     >
                       <span className="text-foot font-semibold tabular-nums">
@@ -114,7 +121,13 @@ export function WeekStrip({ domain }: { domain?: Domain }) {
                     </Rings>
                   ) : (
                     <>
-                      <Rings size={36} stroke={3.4} gap={0.8} rings={rings} className="w-8" />
+                      <Rings
+                        size={36}
+                        stroke={3.4}
+                        gap={0.8}
+                        rings={rings}
+                        className="w-7 min-[360px]:w-8"
+                      />
                       <span
                         className={cn(
                           "text-foot tabular-nums transition-colors duration-150",
